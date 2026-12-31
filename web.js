@@ -1,6 +1,8 @@
 // รุ่นเว็บสาธารณะ: ดูผลอย่างเดียว ไม่มีคีย์และไม่เรียก AI ผลมาจาก seed.json และข้อมูลเดิมในเบราว์เซอร์นี้
 "use strict";
 (() => {
+// เปิดลิงก์นี้แล้วเข้าหน้าที่โยนโจทย์และถามได้เลย หน้าดูผลอย่างเดียวอยู่ที่ ?view
+if (!new URLSearchParams(location.search).has("view")) { document.documentElement.style.visibility = "hidden"; location.replace("https://claude.ai/artifact/9xf1EyaB7jzWuM9TrTdp11"); }
 window.VIEW = true;
 // ลบคีย์ที่รุ่นก่อนเคยจำไว้
 try { localStorage.removeItem("newagent.key"); sessionStorage.removeItem("newagent.key"); localStorage.removeItem("na-brand"); } catch {}
