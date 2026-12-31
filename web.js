@@ -39,6 +39,12 @@ async function useDb() {
     const s = await fetch("seed.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     await write(Object.entries(s)); try { localStorage.setItem("newagent.seeded", "1"); } catch {}
   }
+  // ตัวอย่างรุ่นแรกที่ยังไม่ถูกแก้ ให้ขยับเป็นแบบลำดับขั้น
+  const k = "cases/sales-trend-2027", was = 1798711179827, own = [...D].filter(([p]) => p.startsWith("reports/sales-trend-2027~"));
+  if (D.get(k)?.upd === was && own.every(([, v]) => v.upd === was && !v.qa?.length)) {
+    const s = await fetch("seed.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (s?.[k]) await write(Object.entries(s));
+  }
   return { doc, collection: col };
 }
 

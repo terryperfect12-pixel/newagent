@@ -21,7 +21,18 @@ const bname = (id) => (id ? brandOf(id)?.name || "แบรนด์ที่ล
 const ck = (t) => (S.brand ? S.brand + "~" : "") + t.id;
 const inBrand = (x) => !S.brand || x.brand === S.brand;
 const rep = (cid, tid) => S.reports.find((r) => r.id === cid + "~" + tid);
-const reps = (c) => c.map.filter((m) => m.level === "owner" || m.level === "part").map((m) => ({ m, t: team(m.team), r: rep(c.id, m.team) })).filter((x) => x.t);
+// คนที่ทำโจทย์นี้ เรียงตามสาย หัวหน้าสายเข้ามากรองเสมอเมื่อมีลูกทีมในสายต้องเช็ค
+function reps(c) {
+  const on = (m) => m.level === "owner" || m.level === "part", mk = (m) => ({ m, t: team(m.team), r: rep(c.id, m.team) });
+  if (!c.tier) return c.map.filter(on).map(mk).filter((x) => x.t);
+  const out = [];
+  for (const l of LINES) {
+    const g = (id) => c.map.find((m) => m.team === id) || { team: id, level: "none", part: "", why: "" }, k = l.team.map(g).filter(on), h = g(l.head);
+    if (on(h)) out.push(h); else if (k.length) out.push({ ...h, level: "lead", part: "กรองงานของ" + k.map((m) => team(m.team).name.replace(/ \(.*/, "")).join(" และ ") + " ก่อนส่งให้ CEO", why: "เป็นหัวหน้า" + l.name });
+    out.push(...k);
+  }
+  return out.map(mk);
+}
 function setBrand(id) { S.brand = id; try { localStorage.setItem("na-brand", id); } catch {} drawBrand(); draw(true); }
 function drawBrand() {
   if (loaded && S.brand && !brandOf(S.brand)) S.brand = "";
@@ -67,6 +78,10 @@ const brain = (t, br) => `${COMPANY}
 เรื่องที่คุณรับผิดชอบ: ${t.own}
 สิ่งที่คุณต้องเช็ค: ${t.look}
 สัญญาณที่ต้องแจ้งทันที: ${t.flag}
+
+ลำดับขั้น: หัวหน้า > CEO > หัวหน้าสาย > ลูกทีม ห้ามรายงานข้ามขั้น
+${LINES.map((l) => `${team(l.head).name} เป็นหัวหน้า${l.name} ลูกทีมคือ ${l.team.map((x) => team(x).name).join(", ")}`).join("\n")}
+${t.id === "ceo" ? "คุณรายงานตรงต่อหัวหน้า" : `คุณรายงานต่อ ${team(headOf(t.id) || "ceo").name}`}
 
 ${RULES}
 
@@ -133,48 +148,135 @@ async function triage(c) {
 ${caseText(c)}
 
 วิเคราะห์ว่าโจทย์นี้คืออะไร และเป็นหน้าที่ใครบ้าง ยังไม่ต้องตอบโจทย์
-- ต้องมีเจ้าของเรื่อง (owner) 1 ตำแหน่ง คือคนที่รับผิดชอบหลักจริง ๆ ไม่ใช่ CEO เว้นแต่เป็นเรื่องระดับบริหาร
+- ต้องมีเจ้าของเรื่อง (owner) 1 ตำแหน่ง คือคนที่รับผิดชอบหลักจริง ๆ ห้ามเป็น CEO ซึ่งมีหน้าที่แยกและสรุป เรื่องระดับบริหารให้เลือกหัวหน้าสายที่ใกล้ที่สุด
 - part = มีส่วนที่ต้องเช็คจริง ไม่เกิน 5 ตำแหน่ง เลือกเท่าที่จำเป็น เรื่องเล็กมี 1-2 คนก็พอ
+- หัวหน้าสายจะกรองงานของลูกทีมอยู่แล้ว ใส่ part ให้หัวหน้าสายเฉพาะเมื่อมีส่วนที่ต้องเช็คเองจริง ๆ
 - minor = เกี่ยวเล็กน้อย ยังไม่ต้องเช็ค, none = ไม่เกี่ยว
 - ใส่ครบทั้ง ${TEAMS.length} ตำแหน่ง ถ้า owner หรือ part ให้ part บอกชัดว่ารับผิดชอบเช็คส่วนไหนของโจทย์นี้ และ part ของแต่ละคนต้องไม่ซ้ำกัน
 ตอบ JSON อย่างเดียว: {"title":"ชื่อโจทย์ไม่เกิน 10 คำ","understand":"โจทย์จริงคืออะไร 1-3 ประโยค ถ้าเป็นอาการของปัญหาอื่นให้บอก",${S.imgs[c.id]?.length ? '"images":"ถอดข้อความและตัวเลขทั้งหมดที่เห็นในภาพ และบรรยายภาพให้ละเอียดพอที่คนไม่เห็นภาพจะเช็คต่อได้",' : ""}${c.brand ? "" : `"brand":"รหัสแบรนด์ถ้าโจทย์ระบุแบรนด์เดียวชัดเจน ไม่งั้นใส่ค่าว่าง (${S.brands.map((b) => b.id + " = " + b.name.replace(/"/g, "")).join(", ")})",`}"map":[{"team":"รหัส","level":"owner|part|minor|none","part":"ส่วนที่ต้องเช็ค","why":"เหตุผลสั้น ๆ"}],"missing":["ข้อมูลที่ยังขาดและมีผลต่อคำตอบ ไม่เกิน 4 ข้อ"]}`, { cache: false, ...pics(c.id) });
     let own = 0, n = 0;
     const first = (Array.isArray(p?.map) ? p.map : []).find((x) => x?.level === "owner" && team(x.team))?.team;
     const got = Array.isArray(p?.map) ? p.map : [];
-    const map = TEAMS.map((t) => {
+    const map0 = TEAMS.map((t) => {
       const m = got.find((x) => x?.team === t.id) || {};
       let level = ["owner", "part", "minor"].includes(m.level) ? m.level : "none";
       if (level === "owner" && (t.id !== first || own++)) level = "part";
       if (level === "part" && n++ >= 5) level = "minor";
       return { team: t.id, level, part: String(m.part || ""), why: String(m.why || "") };
     });
-    if (!own) { const f = map.find((m) => m.level === "part") || map.find((m) => m.level === "minor"); if (!f) throw { code: "invalid_json" }; f.level = "owner"; }
+    if (!map0.some((m) => m.level !== "none")) throw { code: "invalid_json" };
+    const map = tidy(map0);
     map.sort((a, b) => (b.level === "owner") - (a.level === "owner"));
-    await put(c, { title: cut(String(p.title || c.title), 90), understand: String(p.understand || ""), imgs: String(p.images || c.imgs || ""), map, missing: (Array.isArray(p.missing) ? p.missing : []).slice(0, 4).map(String), brand: c.brand || (brandOf(p.brand) ? p.brand : "") });
+    await put(c, { title: cut(String(p.title || c.title), 90), tier: 1, understand: String(p.understand || ""), imgs: String(p.images || c.imgs || ""), map, missing: (Array.isArray(p.missing) ? p.missing : []).slice(0, 4).map(String), brand: c.brand || (brandOf(p.brand) ? p.brand : "") });
     delete S.run[c.id];
     return checkAll(c, map.filter((m) => m.level === "owner" || m.level === "part").map((m) => m.team));
   } catch (e) { delete S.run[c.id]; note(errText(e)); await put(c, { status: "failed" }); draw(); }
 }
-// เช็คพร้อมกันทีละ 3 คน แล้วให้ CEO สรุปรวม
+// ---------- ลำดับขั้น: CEO > หัวหน้าสาย > ลูกทีม แล้วกรองกลับขึ้นมาทีละชั้น ----------
+function sem(n) { let a = 0; const q = []; return async (f) => { if (a >= n) await new Promise((r) => q.push(r)); else a++; try { return await f(); } finally { const x = q.shift(); x ? x() : a--; } }; }
+const stale = (c, x) => x.r?.status !== "done" || (x.r.round || 0) < c.round;
+// CEO เป็นคนแยกและสรุป ไม่ลงไปเช็คเอง
+function tidy(map) {
+  const l = map.map((m) => (m.team === "ceo" && ["owner", "part"].includes(m.level) ? { ...m, level: "minor" } : m));
+  if (!l.some((m) => m.level === "owner")) { const f = l.find((m) => m.level === "part") || l.find((m) => m.level === "minor" && m.team !== "ceo") || l.find((m) => m.team === "cmo"); f.level = "owner"; }
+  return l;
+}
 async function checkAll(c, ids) {
   if (S.run[c.id]) return;
-  S.run[c.id] = 1; await put(c, { status: "checking" }); draw();
-  const q = ids.slice();
-  await Promise.all([0, 1, 2].map(async () => { while (q.length && S.run[c.id] !== "stop") await check(c, q.shift()); }));
-  const done = reps(c).filter((x) => x.r?.status === "done");
-  if (S.run[c.id] !== "stop" && done.length) { await sumUp(c, done); if (reps(c).some((x) => x.r?.status !== "done" || (x.r.round || 0) < c.round)) await put(c, { status: "failed" }); }
+  S.run[c.id] = 1; await put(c, { status: "checking", ...(c.tier ? {} : { tier: 1, map: tidy(c.map) }) }); draw();
+  const need = new Set([...ids, ...reps(c).filter((x) => stale(c, x)).map((x) => x.t.id)]), gate = sem(3);
+  await Promise.all(LINES.map((l) => runLine(c, l, need, gate)));
+  const heads = reps(c).filter((x) => isHead(x.t.id) && x.r?.status === "done");
+  if (S.run[c.id] !== "stop" && heads.length) { await sumUp(c, heads); if (reps(c).some((x) => stale(c, x))) await put(c, { status: "failed" }); }
   else await put(c, { status: "failed" });
   delete S.run[c.id]; draw();
+}
+async function runLine(c, l, need, gate) {
+  const kids = () => reps(c).filter((x) => l.team.includes(x.t.id)), all = kids(), go = all.filter((x) => need.has(x.t.id)), halt = () => S.run[c.id] === "stop";
+  if (halt() || (!go.length && !need.has(l.head))) return;
+  if (!all.length) return gate(() => halt() || check(c, l.head));
+  const b = go.length ? await gate(() => (halt() ? {} : brief(c, l, go))) : {};
+  await Promise.all(go.map((x) => gate(() => halt() || check(c, x.t.id, { brief: b[x.t.id] || "" }))));
+  if (halt()) return headSave(c, l.head, { status: "failed", step: "" });
+  let got = kids().filter((x) => x.r?.status === "done");
+  if (!got.length) return headSave(c, l.head, { status: "failed", step: "" });
+  const back = await gate(() => (halt() ? [] : review(c, l, got, true)));
+  if (!back.length || halt()) return;
+  await Promise.all(back.map((v) => gate(() => halt() || check(c, v.team, { fix: v.note }))));
+  if (halt()) return headSave(c, l.head, { status: "failed", step: "" });
+  got = kids().filter((x) => x.r?.status === "done");
+  await gate(() => halt() || review(c, l, got, false, back));
+}
+const headSave = (c, h, d) => { const o = rep(c.id, h); return save("reports/" + c.id + "~" + h, { case: c.id, team: h, brand: c.brand, verdict: o?.verdict || "", head: o?.head || "", body: o?.body || "", qa: o?.qa || [], round: o?.round || 0, at: o?.at || now(), brief: "", fix: "", rv: o?.rv || [], ...d, upd: now() }); };
+const topic = (c) => `โจทย์จากหัวหน้า:\n${caseText(c)}\n\nCEO แยกโจทย์ไว้ว่า: ${c.understand}`;
+// ขาลง: หัวหน้าสายแตกงานให้ลูกทีม
+async function brief(c, l, go) {
+  const t = team(l.head), id = c.id + "~" + l.head, out = {};
+  await headSave(c, l.head, { status: "checking", step: "brief", rv: [] }); draw();
+  try {
+    const s = (await ask(id, `${brain(t, c.brand)}
+
+${topic(c)}
+
+คุณเป็นหัวหน้า${l.name} CEO ส่งงานมาให้สายของคุณ คนในสายที่ต้องเช็ค:
+${go.map((x) => `${x.t.id} = ${x.t.name}: ${x.m.part || x.t.own}`).join("\n")}
+
+แตกงานให้แต่ละคนว่าโจทย์นี้ต้องเช็คอะไรให้ชัด และต้องระวังพลาดตรงไหน ยังไม่ต้องตอบโจทย์
+ตอบบรรทัดละคน คนละ 1-2 ประโยค ไม่ต้องมีอย่างอื่น รูปแบบ
+รหัส: สิ่งที่ต้องเช็ค`)).text;
+    for (const m of s.matchAll(/^[*\s-]*([a-z]+)[*\s]*[:：][*\s]*(.+)$/gm)) if (go.some((x) => x.t.id === m[1])) out[m[1]] = cut(m[2].trim(), 600);
+  } catch (e) { if (e?.code !== "cancelled") note(`${t.name}: ${errText(e)}`); }
+  await headSave(c, l.head, { status: "checking", step: "watch", rv: [] }); draw();
+  return out;
+}
+// ขาขึ้น: หัวหน้าสายตรวจงานลูกทีม คืนรายการที่ต้องส่งกลับ
+async function review(c, l, got, can, past = []) {
+  const t = team(l.head), id = c.id + "~" + l.head, m = reps(c).find((x) => x.t.id === l.head)?.m, own = m && m.level !== "lead", h0 = past.map((v) => ({ ...v, n: 1 }));
+  const old = rep(c.id, l.head), prev = old?.body && (old.round || 0) < c.round ? old : null;
+  await headSave(c, l.head, { status: "checking", step: "review", rv: h0 }); draw();
+  try {
+    const s = (await ask(id, `${brain(t, c.brand)}
+
+${topic(c)}
+
+คุณเป็นหัวหน้า${l.name} ต้องกรองงานของลูกทีมก่อนส่งให้ CEO
+${own ? `ส่วนที่คุณต้องเช็คเองด้วย: ${m.part || t.own}` : "โจทย์นี้คุณไม่มีส่วนที่ต้องเช็คเอง หน้าที่คือกรองและรวมผลของลูกทีม"}
+${prev ? `\nผลรอบก่อนของสายคุณ:\n<old>\n${prev.head}\n${cut(prev.body, 5000)}\n</old>\nตอนนี้มีข้อมูลเพิ่ม ให้บอกด้วยว่าอะไรเปลี่ยนไป\n` : ""}
+ผลเช็คของลูกทีม:
+${got.map(({ t: k, m: km, r }) => `<report id="${k.id}" team="${k.name}" assigned="${esc(r.brief || km.part || "")}" status="${VER[r.verdict]?.[0]}">\n${r.fix ? `(แก้แล้วตามที่คุณส่งกลับ: ${r.fix})\n` : ""}${r.head}\n${cut(r.body, 7000)}\n</report>`).join("\n")}
+
+ตรวจงานทีละคน: ตอบตรงส่วนที่ได้รับมอบหมายไหม คำนวณถูกไหม ขัดกับโจทย์หรือขัดกันเองไหม แต่งข้อเท็จจริงไหม
+${can ? "ส่งกลับเฉพาะเมื่อมีข้อผิดจริงที่แก้ได้จากข้อมูลที่มี ถ้าข้อมูลในโจทย์ไม่พอ ไม่ใช่เหตุให้ส่งกลับ\nถ้ามีคนที่ต้องส่งกลับ ให้ตอบแค่บรรทัดตรวจงานของทุกคนแล้วจบ ไม่ต้องเขียนส่วนอื่น" : "รอบนี้เป็นรอบสุดท้าย ส่งกลับไม่ได้แล้ว ถ้ายังมีจุดผิด ให้ใส่ผ่านพร้อมข้อสังเกต และบอก CEO ให้ชัดในเนื้อหา"}
+ใช้รูปแบบนี้ ความยาวรวมไม่เกิน 350 คำ
+ตรวจงาน รหัส: ${can ? "ผ่าน หรือ ส่งกลับ" : "ผ่าน"} | (เหตุผลหรือสิ่งที่ต้องแก้ หนึ่งประโยค)
+สถานะ: (เลือกหนึ่งคำ: ปกติ / ต้องจับตา / มีปัญหา / ข้อมูลไม่พอ)
+สรุป: (หนึ่งประโยคว่าสายของคุณเห็นว่าเรื่องนี้เป็นยังไง)
+### สิ่งที่เช็คเจอ
+(เฉพาะที่ตรวจแล้วว่าเชื่อได้ บอกว่ามาจากใคร)
+### แปลว่าอะไร
+(ความเห็นของคุณในฐานะหัวหน้าสาย)
+### ยังไม่รู้หรือต้องเช็คเพิ่ม
+(ขาดอะไร ใครต้องเป็นคนหา ถ้าไม่มีให้เขียนว่าไม่มี)`, pics(c.id))).text;
+    const rv = [], re = /^[*\s-]*ตรวจงาน[*\s]*([a-z]+)[*\s]*[:：][*\s]*(ผ่าน|ส่งกลับ)[*\s]*[|:\-–]*\s*(.*)$/gm;
+    for (const x of s.matchAll(re)) if (got.some((g) => g.t.id === x[1]) && !rv.some((v) => v.team === x[1])) rv.push({ team: x[1], ok: x[2] === "ผ่าน" || !can, note: cut(x[3].replace(/\*+/g, "").trim(), 400), n: can ? 1 : 2 });
+    const back = can ? rv.filter((v) => !v.ok) : [];
+    if (back.length) { await headSave(c, l.head, { status: "checking", step: "watch", rv }); draw(); return back; }
+    await headSave(c, l.head, { ...parse(s.replace(re, "").trim()), status: "done", step: "", round: c.round, rv: [...h0, ...rv] });
+  } catch (e) {
+    if (e?.code !== "cancelled") note(`${t.name}: ${errText(e)}`);
+    await headSave(c, l.head, { status: "failed", step: "", rv: h0 });
+  }
+  await put(c, {}); draw(); return [];
 }
 function parse(text) {
   const v = text.match(/^[*#\s-]*สถานะ[*\s]*[:：][*\s]*(ปกติ|ต้องจับตา|มีปัญหา|ข้อมูลไม่พอ)/m), h = text.match(/^[*#\s-]*สรุป[*\s]*[:：][*\s]*(.+)$/m);
   let b = text; for (const m of [v, h]) if (m) b = b.replace(text.slice(m.index).split("\n")[0], "");
   return { verdict: v ? Object.keys(VER).find((k) => VER[k][0] === v[1]) : "unk", head: h ? h[1].replace(/\*+/g, "").trim() : cut(text.replace(/[#*|]/g, "").trim(), 140), body: b.trim() };
 }
-async function check(c, tid) {
+async function check(c, tid, opt = {}) {
   const t = team(tid), id = c.id + "~" + tid, old = rep(c.id, tid), m = c.map.find((x) => x.team === tid);
   if (S.live[id] !== undefined) return;
-  const base = { case: c.id, team: tid, brand: c.brand, verdict: old?.verdict || "", head: old?.head || "", body: old?.body || "", qa: old?.qa || [], round: old?.round || 0, at: old?.at || now() };
+  const base = { case: c.id, team: tid, brand: c.brand, verdict: old?.verdict || "", head: old?.head || "", body: old?.body || "", qa: old?.qa || [], round: old?.round || 0, at: old?.at || now(), brief: opt.brief ?? old?.brief ?? "", fix: opt.fix || "", rv: [], step: "" }, lead = headOf(tid) && team(headOf(tid));
   S.live[id] = "";
   await save("reports/" + id, { ...base, status: "checking", upd: now() }); draw();
   let r;
@@ -187,8 +289,8 @@ ${caseText(c)}
 CEO แยกโจทย์ไว้ว่า: ${c.understand}
 ส่วนที่คุณต้องเช็ค: ${m?.part || t.own}
 คนอื่นเช็คส่วนอื่นอยู่: ${reps(c).filter((x) => x.t.id !== tid).map((x) => `${x.t.name} (${x.m.part})`).join(", ") || "ไม่มี"}
-${old?.body ? `\nผลเช็ครอบก่อนของคุณ:\n<old>\nสถานะ: ${VER[old.verdict]?.[0] || ""}\nสรุป: ${old.head}\n${cut(old.body, 8000)}\n</old>\nตอนนี้มีข้อมูลเพิ่ม ให้รีเช็คใหม่ทั้งหมด และขึ้นต้นเนื้อหาด้วยบรรทัดเดียวว่าอะไรเปลี่ยนไปจากรอบก่อน\n` : ""}
-เช็คแล้วอธิบายให้หัวหน้า ฟัง ใช้รูปแบบนี้ ความยาวรวมไม่เกิน 350 คำ
+${base.brief ? `${lead.name} หัวหน้าสายของคุณสั่งว่า: ${base.brief}\n` : ""}${old?.body ? `\nผลเช็ครอบก่อนของคุณ:\n<old>\nสถานะ: ${VER[old.verdict]?.[0] || ""}\nสรุป: ${old.head}\n${cut(old.body, 8000)}\n</old>\n${opt.fix ? `หัวหน้าสายตรวจแล้วส่งกลับมาให้แก้: ${opt.fix}\nแก้ให้ครบ และขึ้นต้นเนื้อหาด้วยบรรทัดเดียวว่าแก้อะไร` : "ตอนนี้มีข้อมูลเพิ่ม ให้รีเช็คใหม่ทั้งหมด และขึ้นต้นเนื้อหาด้วยบรรทัดเดียวว่าอะไรเปลี่ยนไปจากรอบก่อน"}\n` : ""}
+เช็คแล้วส่งผลให้ ${lead ? lead.name + " ตรวจก่อน" : "CEO"} เขียนให้หัวหน้า อ่านเข้าใจด้วย ใช้รูปแบบนี้ ความยาวรวมไม่เกิน 350 คำ
 สถานะ: (เลือกหนึ่งคำ: ปกติ / ต้องจับตา / มีปัญหา / ข้อมูลไม่พอ)
 สรุป: (หนึ่งประโยคว่ามันเป็นยังไง)
 ### สิ่งที่เช็คเจอ
@@ -202,6 +304,7 @@ ${old?.body ? `\nผลเช็ครอบก่อนของคุณ:\n<ol
     if (e?.code !== "cancelled") note(`${t.name}: ${errText(e)}`);
     await save("reports/" + id, { ...base, status: old?.body ? "done" : "failed", upd: now() });
   }
+  await put(c, {});
   draw();
 }
 async function sumUp(c, done) {
@@ -212,10 +315,10 @@ async function sumUp(c, done) {
 โจทย์จากหัวหน้า:
 ${caseText(c)}
 
-ผลเช็คจากแต่ละตำแหน่ง:
-${done.map(({ t, m, r }) => `<report team="${t.name}" role="${m.level === "owner" ? "เจ้าของเรื่อง" : "ร่วมเช็ค"}" status="${VER[r.verdict]?.[0]}">\n${r.head}\n${cut(r.body, 7000)}\n</report>`).join("\n")}
+ผลที่หัวหน้าสายกรองแล้ว:
+${done.map(({ t, m, r }) => `<report team="${t.name}" role="หัวหน้าสาย${m.level === "owner" ? " เจ้าของเรื่อง" : ""}" status="${VER[r.verdict]?.[0]}">\n${r.head}\n${cut(r.body, 7000)}\nลูกทีม: ${reps(c).filter((x) => headOf(x.t.id) === t.id).map((x) => `${x.t.name}${x.m.level === "owner" ? " (เจ้าของเรื่อง)" : ""} ${VER[x.r?.verdict]?.[0] || "เช็คไม่สำเร็จ"}: ${x.r?.head || ""}`).join(" / ") || "ไม่มี"}\n</report>`).join("\n")}
 
-รีเช็คผลของทุกคนอีกชั้น แล้วอธิบายโจทย์นี้ให้หัวหน้า ฟัง ไม่เกิน 220 คำ ห้ามเพิ่มข้อเท็จจริงที่ไม่มีในผลเช็ค
+รีเช็คผลของแต่ละสายอีกชั้น ดูว่าขัดกันไหม แล้วอธิบายโจทย์นี้ให้หัวหน้า ฟัง ไม่เกิน 220 คำ ห้ามเพิ่มข้อเท็จจริงที่ไม่มีในผลเช็ค
 ### เรื่องนี้เป็นยังไง
 (คำตอบตรง ๆ 2-4 ประโยค)
 ### จุดที่ผลเช็คขัดกันหรือยังไม่แน่ใจ
@@ -229,7 +332,7 @@ async function resume(c) {
   if (!ready()) return;
   c = { ...c };
   if (!c.map.length) return triage(c);
-  checkAll(c, reps(c).filter((x) => x.r?.status !== "done" || (x.r.round || 0) < c.round).map((x) => x.t.id));
+  checkAll(c, reps(c).filter((x) => stale(c, x)).map((x) => x.t.id));
 }
 async function recheck(c, text) {
   if (!ready() || S.run[c.id]) return;
@@ -341,7 +444,7 @@ function stage(list, cur, kind, facts, foot, lead) {
 <div class="foot">${foot}</div></section>`;
 }
 function matrix(l) {
-  return `<div class="card c8" data-s="ใครรับผิดชอบโจทย์ไหน"><h2>ใครรับผิดชอบโจทย์ไหน</h2><div class="scroll"><table class="mx"><thead><tr><th class="name">โจทย์</th>${TEAMS.map((t) => `<th title="${t.name}">${face(t)}<span class="vh">${t.name}</span></th>`).join("")}</tr></thead><tbody>${l.slice(0, 6).map((c) => `<tr><th class="name"><a href="#case-${esc(c.id)}">${esc(cut(c.title, 46))}</a></th>${TEAMS.map((t) => { const m = c.map.find((x) => x.team === t.id), r = rep(c.id, t.id), on = m && (m.level === "owner" || m.level === "part"); const say = `${t.name}: ${!m ? "ยังไม่แยก" : m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "part" ? "ร่วมเช็ค" : m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยว"}${on && VER[r?.verdict] ? " " + VER[r.verdict][0] : ""}`; return `<td><span class="ce ${on ? r?.verdict || "wait" : m?.level || ""} ${m?.level === "owner" ? "own" : ""}" title="${say}">${on ? VER[r?.verdict]?.[1] || "…" : ""}<span class="vh">${say}</span></span></td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="key">${Object.keys(VER).map(badge).join("")}<span class="bd"><i class="ce own"></i>เจ้าของเรื่อง</span></p></div>`;
+  return `<div class="card c8" data-s="ใครรับผิดชอบโจทย์ไหน"><h2>ใครรับผิดชอบโจทย์ไหน</h2><div class="scroll"><table class="mx"><thead><tr><th class="name">โจทย์</th>${TEAMS.map((t) => `<th title="${t.name}">${face(t)}<span class="vh">${t.name}</span></th>`).join("")}</tr></thead><tbody>${l.slice(0, 6).map((c) => `<tr><th class="name"><a href="#case-${esc(c.id)}">${esc(cut(c.title, 46))}</a></th>${TEAMS.map((t) => { const m = reps(c).find((x) => x.t.id === t.id)?.m || c.map.find((x) => x.team === t.id), r = rep(c.id, t.id), on = m && ["owner", "part", "lead"].includes(m.level); const say = `${t.name}: ${!m ? "ยังไม่แยก" : m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "part" ? "ร่วมเช็ค" : m.level === "lead" ? "หัวหน้าสาย กรองงาน" : m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยว"}${on && VER[r?.verdict] ? " " + VER[r.verdict][0] : ""}`; return `<td><span class="ce ${on ? r?.verdict || "wait" : m?.level || ""} ${m?.level === "owner" ? "own" : ""}" title="${say}">${on ? VER[r?.verdict]?.[1] || "…" : ""}<span class="vh">${say}</span></span></td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="key">${Object.keys(VER).map(badge).join("")}<span class="bd"><i class="ce own"></i>เจ้าของเรื่อง</span></p></div>`;
 }
 function verdictChart(l) {
   const n = Object.keys(VER).map((v) => [v, l.filter((r) => r.verdict === v).length]), m = Math.max(1, ...n.map((x) => x[1]));
@@ -353,19 +456,25 @@ function home() {
   $("kpi").innerHTML = [["โจทย์ที่เปิดอยู่", o.length, ""], ["จุดที่มีปัญหา", R.filter((r) => r.verdict === "bad").length, ""], ["รอข้อมูลจากคุณ", R.filter((r) => r.verdict === "unk").length, "lime"]].map((k) => `<a href="#cases" class="card ${k[2]}"><small>${k[0]}</small><b>${k[1]}</b><i aria-hidden="true">↗</i></a>`).join("");
   return (feat() ? flowBox(feat()) : "") + stage(TEAMS, t, "home", `<h3>โยนเรื่องแบบนี้ได้</h3>${t.asks.map((x) => `<p>${esc(x)}</p>`).join("")}`,
     `<div><b>${mine.length}</b><small>เรื่องที่เช็คแล้ว</small></div><div><b>${mine.filter((r) => r.verdict === "bad").length}</b><small>เจอปัญหา</small></div><button data-go="team-${t.id}">${askName(t)}</button>`, `<h3>${t.name}</h3><p>${t.own}</p>`) +
-    `<div class="grid">${l.length ? matrix(l) + verdictChart(S.reports.filter((r) => inBrand(r) && r.verdict)) + `<div class="card c12" data-s="โจทย์ล่าสุด"><h2>โจทย์ล่าสุด</h2>${l.slice(0, 5).map(row).join("")}</div>` : `<div class="card c12"><h2>${loaded || !db ? "โยนโจทย์แรกแล้วจะเกิดอะไรขึ้น" : "กำลังโหลดโจทย์…"}</h2><div class="steps"><div><b>แยกโจทย์</b><p>CEO วิเคราะห์ว่าโจทย์จริงคืออะไร ใครเป็นเจ้าของเรื่อง และใครต้องเช็คส่วนไหน</p></div><div><b>แยกกันไปเช็ค</b><p>แต่ละคนตรวจเฉพาะส่วนของตัวเอง แล้วบอกว่าปกติ ต้องจับตา มีปัญหา หรือข้อมูลไม่พอ</p></div><div><b>กลับมาอธิบาย</b><p>CEO รีเช็คผลของทุกคนอีกชั้นแล้วสรุปให้ ถามต่อหรือเพิ่มข้อมูลให้รีเช็คใหม่ได้</p></div></div></div>`}</div>`;
+    `<div class="grid">${l.length ? matrix(l) + verdictChart(S.reports.filter((r) => inBrand(r) && r.verdict)) + `<div class="card c12" data-s="โจทย์ล่าสุด"><h2>โจทย์ล่าสุด</h2>${l.slice(0, 5).map(row).join("")}</div>` : `<div class="card c12"><h2>${loaded || !db ? "โยนโจทย์แรกแล้วจะเกิดอะไรขึ้น" : "กำลังโหลดโจทย์…"}</h2><div class="steps"><div><b>ส่งงานลงทีละขั้น</b><p>CEO แยกโจทย์ส่งให้หัวหน้าสาย แล้วหัวหน้าสายแตกงานให้ลูกทีม</p></div><div><b>กรองกลับขึ้นมา</b><p>ลูกทีมเช็คแล้วส่งให้หัวหน้าสายตรวจ ถ้าไม่ผ่านต้องแก้ก่อน</p></div><div><b>กลับมาอธิบาย</b><p>CEO รีเช็คผลที่กรองแล้วอีกชั้นแล้วสรุปให้ ถามต่อหรือเพิ่มข้อมูลให้รีเช็คใหม่ได้</p></div></div></div>`}</div>`;
+}
+// ผลการกรองงาน: ของลูกทีมคือสิ่งที่หัวหน้าตรวจ ของหัวหน้าสายคือสิ่งที่ตรวจลูกทีม
+function rvBox(c, t, r) {
+  if (!c.tier) return "";
+  const l = isHead(t.id) ? r?.rv || [] : (rep(c.id, headOf(t.id))?.rv || []).filter((v) => v.team === t.id), by = nm(team(headOf(t.id) || t.id));
+  return l.length ? `<div class="rv"><b>${isHead(t.id) ? "ตรวจงานลูกทีมแล้ว" : by + " ตรวจงานนี้แล้ว"}</b>${l.map((v) => `<p><span class="bd ${v.ok ? "ok" : "watch"}"><i>${v.ok ? "✓" : "↩"}</i>${isHead(t.id) ? nm(team(v.team)) + " " : ""}${v.ok ? "ผ่าน" : "ส่งกลับแก้"}</span> ${esc(v.note)}</p>`).join("")}</div>` : "";
 }
 function caseView(id) {
   const c = S.cases.find((x) => x.id === id);
   if (!c) return `<div class="empty">${loaded ? "ไม่พบโจทย์นี้ อาจถูกลบไปแล้ว" : "กำลังโหลดโจทย์…"}</div>`;
-  const L = reps(c), run = !!S.run[c.id], cur = L.find((x) => x.t.id === S.sel[id]) || L[0], rest = c.map.filter((m) => !["owner", "part"].includes(m.level)), sk = "s-" + id;
+  const L = reps(c), run = !!S.run[c.id], cur = L.find((x) => x.t.id === S.sel[id]) || L.find((x) => x.m.level === "owner") || L[0], rest = c.map.filter((m) => m.team !== "ceo" && !L.some((x) => x.t.id === m.team)), sk = "s-" + id;
   S.cv = Object.fromEntries(L.map((x) => [x.t.id, x.r?.status === "done" ? x.r.verdict : ""]));
   let main = "";
   if (cur) {
     const { t, m, r } = cur, rid = id + "~" + t.id, key = "q-" + rid, on = S.live[rid] !== undefined, asking = S.live[key] !== undefined;
-    main = stage(L.map((x) => x.t), t, "case", `<h3>ส่วนที่รับผิดชอบ</h3><p>${esc(m.part || t.own)}</p>${m.why ? `<h3>ทำไมต้องเป็นคนนี้</h3><p>${esc(m.why)}</p>` : ""}`,
-      `<p class="say">${on ? "กำลังเช็คอยู่" : esc(r?.head || (r?.status === "failed" ? "เช็คไม่สำเร็จ" : "รอคิวเช็ค"))}</p>`, `<span class="role">${m.level === "owner" ? "เจ้าของเรื่อง" : "ร่วมเช็ค"}</span>${on ? "" : badge(r?.verdict)}`) +
-      `<div class="grid"><article class="card c8" data-s="คำอธิบายเต็ม"><h2>${t.name}อธิบาย</h2>${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>
+    main = stage(L.map((x) => x.t), t, "case", `<h3>ส่วนที่รับผิดชอบ</h3><p>${esc(m.part || t.own)}</p>${r?.brief ? `<h3>${nm(team(headOf(t.id)))} สั่งว่า</h3><p>${esc(r.brief)}</p>` : ""}${m.why && !r?.brief ? `<h3>ทำไมต้องเป็นคนนี้</h3><p>${esc(m.why)}</p>` : ""}`,
+      `<p class="say">${on ? "กำลังเช็คอยู่" : esc(r?.head || (r?.status === "failed" ? "เช็คไม่สำเร็จ" : "รอคิวเช็ค"))}</p>`, `<span class="role">${m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "lead" ? "กรองงานของสาย" : "ร่วมเช็ค"}</span>${c.tier ? `<p>รายงานต่อ ${boss(c, t.id)}</p>` : ""}${on ? "" : badge(r?.verdict)}`) +
+      `<div class="grid"><article class="card c8" data-s="คำอธิบายเต็ม"><h2>${t.name}อธิบาย</h2>${on ? "" : rvBox(c, t, r)}${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>
 <section class="card c4 qa" data-s="ถามต่อ"><h2>ถามต่อ</h2>${(r?.qa || []).map((x) => `<p class="me">${esc(x.q)}</p>${md(x.a)}`).join("")}${asking ? `<p class="me">${esc(S.asking?.[key])}</p>${live(key)}` : ""}${r?.body && !on ? `<form id="qf" data-r="${esc(rid)}"><textarea id="q" rows="3" aria-label="ถามต่อ" placeholder="ตรงไหนยังไม่เข้าใจ ถามได้เลย">${esc(S.draft[key] || "")}</textarea><button class="lime" ${asking ? "disabled" : ""}>${askName(t)}</button></form>` : '<p class="s">ถามได้เมื่อเช็คเสร็จ</p>'}</section></div>`;
   }
   return `<div class="top"><div><p class="s">${esc(bname(c.brand))} ${when(c.at)}${c.round > 1 ? ` รีเช็คแล้ว ${c.round - 1} ครั้ง` : ""}</p><h1>${esc(c.title)}</h1></div><div class="row">${stText(c) ? `<span class="st">${stText(c)}</span>` : ""}${run ? '<button data-a="stop">หยุด</button>' : ""}${!run && (c.status === "failed" || isStale(c)) ? '<button class="lime" data-a="resume">เช็คต่อ</button>' : ""}${!run && c.status === "done" ? '<button data-a="close">ปิดเรื่อง</button>' : ""}${c.status === "closed" ? '<button data-a="reopen">เปิดใหม่</button>' : ""}${run ? "" : '<button data-a="del">ลบ</button>'}</div></div>
@@ -400,71 +509,104 @@ const PL = { send: 2200, triage: 3600, read: 2000, write: 4200, back: 1500, sum:
 const plain = (s) => String(s || "").replace(/\]\([^)\s]*\)?/g, "").replace(/\[/g, "").replace(/^\s*\|?[\s|:-]+\|?\s*$/gm, "").replace(/[#*|`>]+/g, " ").replace(/\s+/g, " ").trim();
 const tail = (s) => { const p = plain(s); return p.length > 110 ? "…" + p.slice(-110) : p; };
 const doing = (s) => /ยังไม่รู้หรือต้อง/.test(s) ? "กำลังดูว่าขาดข้อมูลอะไร" : /แปลว่าอะไร/.test(s) ? "กำลังตีความว่าแปลว่าอะไร" : /สิ่งที่เช็คเจอ/.test(s) ? "กำลังไล่เช็คข้อมูล" : "กำลังประเมินสถานะ";
-const ST = { queue: "รอคิวเช็ค", read: "กำลังอ่านโจทย์", back: "กำลังส่งผลให้ CEO", done: "ส่งผลให้ CEO แล้ว", failed: "เช็คไม่สำเร็จ", wait: "ยังไม่ได้เช็ค" };
 // สถานะของทุกคน ณ ตอนนี้ มาจากงานจริง หรือจากการเล่นย้อนหลังของผลที่บันทึกไว้
 function flow(c) {
-  const L = reps(c), n = L.length, P = S.play?.id === c.id ? S.play : null;
+  const L = reps(c), P = S.play?.id === c.id ? S.play : null;
   if (!P) {
     const run = !!S.run[c.id], busy = ["triage", "checking", "summing"].includes(c.status) && !isStale(c), s = S.live["s-" + c.id];
     const N = L.map(({ t, m, r }) => {
-      const x = S.live[c.id + "~" + t.id], ok = r?.status === "done" && (r.round || 0) >= (c.round || 1);
-      return { t, m, r, txt: x || "", st: x !== undefined ? (x ? "write" : "read") : ok ? (busy && now() - r.upd < 2600 ? "back" : "done") : r?.status === "checking" && busy ? "read" : r?.status === "failed" ? "failed" : busy ? "queue" : "wait" };
+      const x = S.live[c.id + "~" + t.id], ok = r?.status === "done" && (r.round || 0) >= (c.round || 1), step = r?.status === "checking" ? r.step || "" : "";
+      const st = x !== undefined ? (step === "brief" ? "brief" : x ? "write" : "read") : ok ? (busy && now() - r.upd < 2600 ? "back" : "done") : r?.status === "checking" && busy ? (["brief", "watch"].includes(step) ? step : "read") : r?.status === "failed" ? "failed" : busy ? "queue" : "wait";
+      return { t, m, r, step, txt: x || "", st, fix: !!r?.fix && r.status === "checking" };
     });
     const ceo = c.status === "triage" && busy ? (now() - c.at < 2400 ? "recv" : "triage") : c.status === "checking" && busy ? "watch" : c.status === "summing" && busy ? "sum" : ["done", "closed"].includes(c.status) ? (now() - c.upd < 4000 && c.status === "done" ? "up" : "done") : "failed";
     return { ceo, txt: s || "", N, busy: busy || run, live: true };
   }
-  const e = now() - P.t0, t1 = PL.send + PL.triage, one = PL.read + PL.write;
-  let end = t1;
-  const N = L.map(({ t, m, r }, i) => {
-    const a = t1 + Math.floor(i / 3) * one + (i % 3) * 700, b = a + PL.read, d = b + PL.write; end = Math.max(end, d + PL.back);
-    const st = e < a ? "queue" : e < b ? "read" : e < d ? "write" : e < d + PL.back ? "back" : "done", full = `สรุป: ${r?.head || ""}\n${r?.body || ""}`;
-    return { t, m, r, st, txt: st === "write" ? full.slice(0, Math.ceil(full.length * (e - b) / PL.write)) : "" };
-  });
+  const e = now() - P.t0, t1 = PL.send + PL.triage, Q = {}, at = (id, s, st, d = 0, full = "", step = "", fix = false) => (Q[id] ||= []).push({ s, st, d, full, step, fix });
+  const full = (x) => `สรุป: ${x.r?.head || ""}\n${x.r?.body || ""}`, work = (x, s, fix) => { at(x.t.id, s, "read", 0, "", "", fix); at(x.t.id, s + 1500, "write", 3400, full(x), "", fix); at(x.t.id, s + 4900, "back"); at(x.t.id, s + 6300, "done"); return s + 6300; };
+  let end = t1, i = 0;
+  const plan = c.tier ? LINES.map((l) => [L.find((x) => x.t.id === l.head), L.filter((x) => l.team.includes(x.t.id))]).filter((x) => x[0]) : L.map((x) => [x, []]);
+  for (const [h, kids] of plan) {
+    let s = t1 + i++ * 900;
+    if (kids.length) {
+      at(h.t.id, s, "brief"); s += 2400; at(h.t.id, s, "watch");
+      let k = 0, d = s; for (const x of kids) d = Math.max(d, work(x, s + k++ * 700)); s = d;
+      const bad = (h.r?.rv || []).filter((v) => !v.ok), say = (l) => l.map((v) => `ตรวจงาน${nm(team(v.team))}: ${v.ok ? "ผ่าน" : "ส่งกลับ"} ${v.note}`).join("\n");
+      if (bad.length) { at(h.t.id, s, "read", 0, "", "review"); at(h.t.id, s + 900, "write", 2400, say(bad), "review"); s += 3700; at(h.t.id, s, "watch"); d = s; for (const x of kids) if (bad.some((v) => v.team === x.t.id)) d = Math.max(d, work(x, s, true)); s = d; }
+      at(h.t.id, s, "read", 0, "", "review"); at(h.t.id, s + 1200, "write", 4200, say((h.r?.rv || []).filter((v) => v.ok)) + "\n" + full(h), "review"); s += 5400; at(h.t.id, s, "back"); s += 1600; at(h.t.id, s, "done");
+    } else s = work(h, s);
+    end = Math.max(end, s);
+  }
+  const N = L.map(({ t, m, r }) => { const q = (Q[t.id] || []).filter((x) => x.s <= e).at(-1); return { t, m, r, st: q?.st || "queue", step: q?.step || "", fix: !!q?.fix, txt: q?.d ? q.full.slice(0, Math.ceil(q.full.length * Math.min(1, (e - q.s) / q.d))) : "" }; });
   const u = end + PL.sum;
   if (e > u + PL.up) { S.play = null; setTimeout(() => draw(true)); }
   return { ceo: e < PL.send ? "recv" : e < t1 ? "triage" : e < end ? "watch" : e < u ? "sum" : "up", txt: e >= end && e < u ? c.summary.slice(0, Math.ceil(c.summary.length * (e - end) / PL.sum)) : "", N, busy: true, live: false };
 }
 const nm = (t) => t.name.replace(/ \(.*/, "");
 function setHtml(id, h) { const x = $(id); if (x && x._h !== h) { x._h = h; x.innerHTML = h; } }
-const pk = (txt, dir, y0, y1, cls = "") => `<span class="pk ${dir} ${cls}" style="--a:${y0}%;--b:${y1}%">${txt}</span>`;
+const pk = (txt, cls, x = 50) => `<span class="pk ${cls}" style="--x:${x}%">${txt}</span>`;
 // โจทย์ที่โชว์ในห้องทำงาน: หน้าโจทย์ใช้โจทย์นั้น หน้าแรกใช้งานที่กำลังรันอยู่ หรือที่เลือกไว้ หรือล่าสุด
 const feat = () => { const l = S.cases.filter(inBrand); return l.find((c) => S.run[c.id]) || l.find((c) => c.id === S.feat) || l[0]; };
 const flowCase = () => (route().startsWith("case-") ? curCase() : feat());
 const canPlay = (c) => c && !S.run[c.id] && c.summary && reps(c).length && reps(c).every((x) => x.r?.body);
+const boss = (c, id) => (c.tier && headOf(id) ? nm(team(headOf(id))) : "CEO");
+function label(c, x) {
+  const up = boss(c, x.t.id), rv = x.step === "review";
+  return { queue: `รองานจาก ${up}`, brief: "กำลังแตกงานให้ลูกทีม", watch: "รอผลจากลูกทีม", read: rv ? "กำลังอ่านผลของลูกทีม" : x.fix ? "รับงานกลับมาแก้" : "กำลังอ่านโจทย์", write: rv ? (/สถานะ\s*[:：]|สรุป\s*[:：]/.test(x.txt) ? `กำลังสรุปส่ง ${up}` : "กำลังตรวจงานลูกทีม") : x.fix ? "กำลังแก้ตามที่หัวหน้าสั่ง" : doing(x.txt), back: `กำลังส่งผลให้ ${up}`, done: `ส่งผลให้ ${up} แล้ว`, failed: "ทำไม่สำเร็จ", wait: "ยังไม่ได้เช็ค" }[x.st];
+}
+const LX = [100 / 6, 50, 500 / 6];
 function paintFlow() {
   const c = flowCase(), box = $("flow"); if (!box || !c) return;
-  const F = flow(c), n = F.N.length, pre = ["recv", "triage"].includes(F.ceo), wk = F.N.filter((x) => ["read", "write"].includes(x.st)), back = F.N.filter((x) => ["back", "done"].includes(x.st)).length;
+  const F = flow(c), n = F.N.length, by = (id) => F.N.find((x) => x.t.id === id), pre = ["recv", "triage"].includes(F.ceo) || !n, act = ["read", "write", "brief"], sent = (x) => ["back", "done"].includes(x.st);
+  const wk = F.N.filter((x) => act.includes(x.st)), top = c.tier ? F.N.filter((x) => isHead(x.t.id)) : F.N, back = top.filter(sent).length, unit = c.tier ? "สาย" : "คน", vb = (x) => nm(x.t) + (x.st === "brief" ? " แตกงาน" : x.step === "review" ? " ตรวจงานลูกทีม" : x.fix ? " แก้งาน" : " เช็ค");
   box.classList.toggle("playing", !F.live);
-  setHtml("f-now", esc({ recv: "โจทย์กำลังวิ่งจากคุณไปหา CEO", triage: "CEO กำลังดูว่าโจทย์นี้เป็นหน้าที่ใคร", sum: "CEO กำลังรีเช็คผลของทุกคนแล้วสรุป", up: "CEO กำลังส่งสรุปกลับมาหาคุณ", done: `จบงานแล้ว ${n} คนส่งผลครบ`, failed: "งานหยุดก่อนจบ กดเช็คต่อได้", watch: wk.length ? `${wk.map((x) => nm(x.t)).join(", ")} กำลังเช็ค` : back ? "กำลังรวบรวมผลจากทีม" : "กำลังส่งงานให้ทีม" }[F.ceo]));
-  setHtml("f-aum", `<span class="me-av" aria-hidden="true">ห</span><b>หัวหน้า</b><small>${F.ceo === "recv" ? "โยนโจทย์" : ["up", "done"].includes(F.ceo) ? "ได้รับสรุปแล้ว" : "รอดูผล"}</small><p>${esc(cut(c.text, 90))}</p>`);
-  const ceo = team("ceo"), cs = { recv: "กำลังรับโจทย์", triage: "กำลังแยกโจทย์", watch: `แจกงานแล้ว ได้ผลกลับมา ${back} จาก ${n} คน`, sum: "กำลังรีเช็คและเขียนสรุป", up: "ส่งสรุปให้หัวหน้า", done: "ส่งสรุปแล้ว", failed: "หยุดอยู่" }[F.ceo];
-  setHtml("f-ceo", `<div class="${["triage", "sum", "recv"].includes(F.ceo) ? "busy" : ""}">${hero(ceo)}</div><b>CEO</b><small>${cs}</small><p id="f-ct"></p>`);
-  $("f-ct").textContent = F.ceo === "sum" ? tail(F.txt) || "กำลังอ่านผลเช็คของทุกคน" : F.ceo === "triage" ? "อ่านโจทย์ แล้วเทียบกับหน้าที่ของทั้ง 15 ตำแหน่ง" : F.ceo === "watch" ? cut(c.understand || "", 130) : "";
-  setHtml("f-l1", '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50H100"/></svg>' + (F.ceo === "recv" ? pk("โจทย์", "go", 50, 50) : F.ceo === "up" ? pk("สรุป", "ret", 50, 50) : ""));
-  const y = (i) => ((i + 0.5) / Math.max(1, n)) * 100;
-  setHtml("f-l2", pre ? "" : `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${F.N.map((x, i) => `<path d="M0 50L100 ${y(i)}" class="${x.st}"/>`).join("")}</svg>` + F.N.map((x, i) => x.st === "read" ? pk("งาน", "go", 50, y(i)) : x.st === "back" ? pk("ผลเช็ค", "ret", 50, y(i), x.r?.verdict || "") : "").join(""));
-  const sig = pre ? "scan" : F.N.map((x) => x.t.id).join();
+  setHtml("f-now", esc({ recv: "โจทย์กำลังวิ่งจากคุณไปหา CEO", triage: "CEO กำลังดูว่าโจทย์นี้เป็นของสายไหน", sum: "CEO กำลังรีเช็คผลที่กรองมาแล้วสรุป", up: "CEO กำลังส่งสรุปกลับมาหาคุณ", done: c.tier ? `จบงานแล้ว ผ่านการกรองครบ ${top.length} สาย` : `จบงานแล้ว ${n} คนส่งผลครบ`, failed: "งานหยุดก่อนจบ กดเช็คต่อได้", watch: wk.length ? "กำลังทำ: " + wk.slice(0, 3).map(vb).join(", ") : back ? "กำลังรวบรวมผลที่กรองแล้ว" : "กำลังส่งงานลงไปที่หัวหน้าสาย" }[F.ceo]));
+  setHtml("f-aum", `<span class="me-av" aria-hidden="true">ห</span><span><b>หัวหน้า</b><small>${F.ceo === "recv" ? "โยนโจทย์" : ["up", "done"].includes(F.ceo) ? "ได้รับสรุปแล้ว" : "รอดูผล"}</small><p>${esc(cut(c.text, 80))}</p></span>`);
+  const cs = { recv: "กำลังรับโจทย์", triage: "กำลังแยกโจทย์", watch: `แจกงานแล้ว ได้ผลที่กรองแล้ว ${back} จาก ${top.length} ${unit}`, sum: "กำลังรีเช็คและเขียนสรุป", up: "ส่งสรุปให้หัวหน้า", done: "ส่งสรุปแล้ว", failed: "หยุดอยู่" }[F.ceo];
+  setHtml("f-ceo", `<div class="${["triage", "sum", "recv"].includes(F.ceo) ? "busy" : ""}">${hero(team("ceo"))}</div><span><b>CEO</b><small>${cs}</small><p id="f-ct"></p></span>`);
+  $("f-ct").textContent = F.ceo === "sum" ? tail(F.txt) || "กำลังอ่านผลจากหัวหน้าสาย" : F.ceo === "triage" ? "อ่านโจทย์ แล้วดูว่าต้องส่งลงสายไหน ถึงใคร" : cut(c.understand || "", 110);
+  setHtml("f-l1", F.ceo === "recv" ? pk("โจทย์", "dn") : F.ceo === "up" ? pk("สรุป", "up") : "");
+  const LN = LINES.map((l) => { const h = by(l.head), k = F.N.filter((x) => l.team.includes(x.t.id)), all = h ? [h, ...k] : k; return { l, h, k, on: !!all.length, st: !all.length ? "off" : h ? h.st : k.every(sent) ? "done" : k.some((x) => act.includes(x.st)) ? "write" : "queue" }; });
+  setHtml("f-l2", `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${LN.map((x, i) => `<path d="M50 0V50H${LX[i]}V100" class="${pre ? "" : x.st}"/>`).sort((a) => (a.includes('"off"') ? -1 : 1)).join("")}</svg>` + (pre ? "" : LN.map((x, i) => x.st === "brief" || (x.h && !x.k.length && x.st === "read") ? pk("งาน", "ed", LX[i]) : x.st === "back" ? pk("ผลที่กรองแล้ว", "eu", LX[i]) : "").join("")));
+  const sig = (pre ? "scan" : F.N.map((x) => x.t.id + x.m.level).join()) + !!c.tier;
+  const card = (x) => `<button class="wk ${isHead(x.t.id) ? "hd1" : ""}" data-card="${x.t.id}" style="--k:${color(x.t)}">${face(x.t)}<span><b>${nm(x.t)}${x.m.level === "owner" ? " <em>เจ้าของเรื่อง</em>" : ""}</b><small class="pt">${x.m.level === "lead" ? "กรองงานของสาย" : "เช็ค: " + esc(cut(x.m.part || x.t.own, 90))}</small><span class="tx"></span></span><span class="ss"></span></button>`;
   if (box._s !== sig || !$("f-team").firstChild) {
-    box._s = sig;
-    $("f-team").innerHTML = pre ? `<div class="scan">${TEAMS.filter((t) => t.id !== "ceo").map((t, i) => `<span style="--i:${i}">${face(t)}<small>${nm(t)}</small></span>`).join("")}</div>` : F.N.map((x) => `<button class="wk" data-card="${x.t.id}" style="--k:${color(x.t)}">${face(x.t)}<span><b>${nm(x.t)}${x.m.level === "owner" ? " <em>เจ้าของเรื่อง</em>" : ""}</b><small class="pt">เช็ค: ${esc(cut(x.m.part || x.t.own, 90))}</small><span class="tx"></span></span><span class="ss"></span></button>`).join("");
+    box._s = sig; let i = 0;
+    const chip = (id) => `<button class="cp" data-go="team-${id}" style="--i:${i++}" title="${nm(team(id))}">${face(team(id))}<span>${nm(team(id))}</span></button>`;
+    $("f-team").innerHTML = LN.map(({ l, h, k, on }) => {
+      const show = !pre && on, off = pre ? l.team : l.team.filter((id) => !k.some((x) => x.t.id === id));
+      return `<section class="ln ${pre ? "scan" : on ? "" : "off"}" aria-label="${l.name}"><p class="s">${l.name}</p>${show && h ? card(h) : `<div class="wk hd1 idle" style="--i:${i++}">${face(team(l.head))}<span><b>${nm(team(l.head))}</b><small>${pre ? "หัวหน้าสาย" : on ? "โจทย์รอบนี้ยังไม่ได้ผ่านการกรองของหัวหน้าสาย" : "สายนี้ไม่เกี่ยวกับโจทย์นี้"}</small></span></div>`}${show && k.length ? `<div class="kids">${k.map((x) => `<div class="kd">${card(x)}</div>`).join("")}</div>` : ""}${off.length ? `<div class="cps">${off.map(chip).join("")}</div>` : ""}</section>`;
+    }).join("");
   }
-  if (!pre) F.N.forEach((x, i) => {
-    const w = $("f-team").children[i], tx = w.querySelector(".tx"), ss = w.querySelector(".ss");
-    w.className = "wk " + x.st + (["read", "write"].includes(x.st) ? " busy" : "");
-    const s = x.st === "write" ? tail(x.txt) : ["back", "done"].includes(x.st) ? x.r?.head || "" : x.st === "read" ? "กำลังอ่านโจทย์และส่วนที่ได้รับมอบหมาย" : "";
+  if (!pre) for (const x of F.N) {
+    const w = $("f-team").querySelector(`[data-card="${x.t.id}"]`); if (!w) continue;
+    const tx = w.querySelector(".tx"), ss = w.querySelector(".ss"), hd = isHead(x.t.id);
+    w.className = `wk ${hd ? "hd1 " : ""}${x.st}${act.includes(x.st) ? " busy" : ""}${x.fix ? " fix" : ""}`;
+    const s = x.st === "write" ? tail(x.txt) : sent(x) ? x.r?.head || "" : x.st === "read" ? (x.fix ? "หัวหน้าสั่งแก้: " + (x.r?.fix || "") : x.step === "review" ? "เทียบผลของแต่ละคนกับงานที่สั่งไป" : x.r?.brief || "อ่านโจทย์และส่วนที่ได้รับมอบหมาย") : x.st === "brief" ? "ดูว่าลูกทีมแต่ละคนต้องเช็คอะไรให้ชัด" : "";
     if (tx.textContent !== s) tx.textContent = s;
-    const h = (x.st === "write" ? doing(x.txt) : ST[x.st]) + (x.st === "done" ? badge(x.r?.verdict) : "");
+    const v = c.tier && !hd && x.st === "done" && by(headOf(x.t.id))?.r?.rv?.filter((y) => y.team === x.t.id).at(-1), ok = v?.ok && by(headOf(x.t.id)).st !== "queue" && (F.live || sent(by(headOf(x.t.id))));
+    const h = `<span>${label(c, x)}</span>` + (x.st === "done" ? badge(x.r?.verdict) : "") + (ok ? '<span class="ps">ผ่านการกรอง</span>' : "") + (x.st === "done" && x.r?.fix ? '<span class="ps">แก้แล้ว 1 รอบ</span>' : "");
     if (ss._h !== h) { ss._h = h; ss.innerHTML = h; }
-  });
+    const kd = w.parentElement.classList.contains("kd") && w.parentElement, p = kd && (x.st === "read" ? pk(x.fix ? "ส่งกลับแก้" : "งาน", "kn" + (x.fix ? " no" : "")) : x.st === "back" ? pk("ผลเช็ค", "ku") : "");
+    if (kd && kd._p !== p) { kd._p = p; kd.querySelector(".pk")?.remove(); if (p) kd.insertAdjacentHTML("beforeend", p); }
+  }
   // ลำดับการส่งงาน ใหม่สุดอยู่บน
-  const lg = [["หัวหน้า", "CEO", c.text]];
-  if (!pre) { for (const x of F.N) if (x.st !== "queue" && x.st !== "wait") lg.push(["CEO", nm(x.t), x.m.part || x.t.own]); for (const x of F.N) if (["back", "done"].includes(x.st)) lg.push([nm(x.t), "CEO", `${VER[x.r?.verdict]?.[0] || ""}: ${x.r?.head || ""}`]); }
-  if (["up", "done"].includes(F.ceo) && c.summary) lg.push(["CEO", "หัวหน้า", "สรุปรวมจากผลของ " + n + " คน"]);
-  setHtml("f-log", lg.reverse().map(([a, b, t]) => `<li><b>${a} → ${b}</b><span>${esc(cut(t, 150))}</span></li>`).join(""));
+  const lg = [["หัวหน้า", "CEO", c.text]], went = (x) => !["queue", "wait"].includes(x.st), res = (x) => `${VER[x.r?.verdict]?.[0] || ""}: ${x.r?.head || ""}`;
+  if (!pre && c.tier) for (const { l, h, k } of LN) {
+    if (!h || !went(h)) continue; const H = nm(team(l.head)), RV = F.live || sent(h) ? h.r?.rv || [] : [];
+    lg.push(["CEO", H, h.m.level === "lead" ? "ดูแลงานของสาย: " + k.map((x) => nm(x.t)).join(", ") : h.m.part || h.t.own]);
+    for (const x of k) if (went(x)) lg.push([H, nm(x.t), x.r?.brief || x.m.part || x.t.own]);
+    for (const v of RV) if (!v.ok) lg.push([H, nm(team(v.team)), "ส่งกลับแก้: " + v.note]);
+    for (const x of k) if (sent(x)) lg.push([nm(x.t), H, (x.r?.fix ? "แก้แล้ว " : "") + res(x)]);
+    for (const v of RV) if (v.ok) lg.push([H, "ตรวจ" + nm(team(v.team)), "ผ่าน" + (v.note ? ": " + v.note : "")]);
+    if (sent(h)) lg.push([H, "CEO", res(h)]);
+  } else if (!pre) { for (const x of F.N) if (went(x)) lg.push(["CEO", nm(x.t), x.m.part || x.t.own]); for (const x of F.N) if (sent(x)) lg.push([nm(x.t), "CEO", res(x)]); }
+  if (["up", "done"].includes(F.ceo) && c.summary) lg.push(["CEO", "หัวหน้า", `สรุปรวมจากผลของ ${top.length} ${unit}`]);
+  setHtml("f-log", lg.reverse().map(([a, b, t]) => `<li><b>${a} → ${b}</b><span>${esc(cut(t, 170))}</span></li>`).join(""));
 }
 setInterval(() => { if ($("flow")) paintFlow(); }, 300);
 const flowBox = (c, solo) => `<section class="card flow ${solo ? "solo" : ""}" id="flow" data-s="ห้องทำงานของทีม">${solo ? "" : `<div class="row ft">${S.cases.filter(inBrand).slice(0, 4).map((x) => `<button class="pill" data-feat="${esc(x.id)}" aria-pressed="${x.id === c.id}">${esc(cut(x.title, 38))}</button>`).join("")}<a class="btn" href="#case-${esc(c.id)}">อ่านผลเต็ม</a></div>`}<div class="fh"><div><small>${S.play?.id === c.id ? "กำลังเล่นย้อนหลังจากผลที่บันทึกไว้" : "ห้องทำงานสด"}</small><h2 id="f-now" role="status"></h2></div>${S.play?.id === c.id ? '<button data-a="noplay">ข้ามไปตอนจบ</button>' : canPlay(c) ? '<button class="lime" data-a="play">ดูการทำงานย้อนหลัง</button>' : ""}</div>
-<div class="fl"><div class="nd" id="f-aum"></div><div class="lk" id="f-l1"></div><div class="nd ceo" id="f-ceo"></div><div class="lk" id="f-l2"></div><div class="tm" id="f-team"></div></div>
+<div class="py"><p class="tl">ขั้น 1 ผู้บริหารสูงสุด</p><div class="nd" id="f-aum"></div><div class="lk v" id="f-l1"></div><p class="tl">ขั้น 2 แยกงานและสรุป</p><div class="nd ceo" id="f-ceo"></div><div class="lk" id="f-l2"></div><p class="tl">ขั้น 3 หัวหน้าสาย และขั้น 4 ลูกทีม</p><div class="tm" id="f-team"></div></div>
 <h3>ใครส่งอะไรให้ใคร</h3><ol class="lg" id="f-log" tabindex="0" aria-label="ลำดับการส่งงาน"></ol></section>`;
 
 let last = "", dirty = false;
@@ -481,7 +623,7 @@ function side() {
     group("res", "ผลเช็ค", c ? "โจทย์นี้" : "โจทย์ที่เปิดอยู่", `<div class="ga"><svg viewBox="0 0 180 94" aria-hidden="true">${ticks}</svg><b>${n}/${X.length}</b><small>${!X.length ? "ยังไม่มีงานเช็ค" : n === X.length && scope.every((x) => reps(x).length && !S.run[x.id]) ? "ส่งผลครบแล้ว" : "คนที่ส่งผลแล้ว"}</small></div>${n ? `<div class="sb" aria-hidden="true">${V.filter((x) => x[1]).map(([v, k]) => `<i class="${v}" style="flex:${k}"></i>`).join("")}</div>` : ""}<div class="ls">${V.map(([v, k]) => `<button data-v="${v}" ${k ? "" : "disabled"}>${badge(v)}<b>${k}</b></button>`).join("")}</div>`) +
     (l.length ? group("cs", "โจทย์ล่าสุด", l.filter(open).length + " เปิดอยู่", l.slice(0, 4).map((x) => `<a class="sc" href="#case-${esc(x.id)}" ${c?.id === x.id ? 'aria-current="page"' : ""}><span>${esc(cut(x.title, 44))}</span><small>${S.run[x.id] ? "กำลังทำงาน" : stText(x) || "เสร็จแล้ว"}<em>${done(x)}/${reps(x).length}</em></small>${bar(done(x), reps(x).length)}</a>`).join("")) : "") +
     (S.brands.length ? group("br", "แบรนด์", S.brands.length + " แบรนด์", S.brands.map((b) => `<button class="sr" data-bpick="${esc(b.id)}" aria-pressed="${S.brand === b.id}"><span>${esc(b.name)}</span><b>${S.cases.filter((x) => x.brand === b.id && open(x)).length}</b></button>`).join("")) : "") +
-    group("tm", "ทีมงาน", TEAMS.length + " ตำแหน่ง", TEAMS.map((t) => { const x = c && reps(c).find((y) => y.t.id === t.id), k = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict).length, w = working(t.id), v = x?.r?.status === "done" && VER[x.r.verdict] ? x.r.verdict : ""; return `<button class="sr ${w ? "busy on" : ""} ${c && !x && t.id !== "ceo" ? "dim" : ""}" data-go="team-${t.id}" ${rt === "team-" + t.id ? 'aria-current="page"' : ""}>${face(t)}<span>${t.name.replace(/ \(.*/, "")}${w ? "<small>กำลังทำงาน</small>" : ""}</span>${v ? `<i class="vi ${v}" title="${VER[v][0]}">${VER[v][1]}<span class="vh">${VER[v][0]}</span></i>` : c ? "" : `<b title="เรื่องที่เช็คแล้ว">${k || ""}</b>`}</button>`; }).join(""));
+    group("tm", "ทีมงาน", TEAMS.length + " ตำแหน่ง", ["ceo", ...LINES.flatMap((l) => [l.head, ...l.team])].map(team).map((t) => { const x = c && reps(c).find((y) => y.t.id === t.id), k = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict).length, w = working(t.id), v = x?.r?.status === "done" && VER[x.r.verdict] ? x.r.verdict : ""; return `<button class="sr ${headOf(t.id) ? "kid" : "ld"} ${w ? "busy on" : ""} ${c && !x && t.id !== "ceo" ? "dim" : ""}" data-go="team-${t.id}" ${rt === "team-" + t.id ? 'aria-current="page"' : ""}>${face(t)}<span>${t.name.replace(/ \(.*/, "")}${w ? "<small>กำลังทำงาน</small>" : ""}</span>${v ? `<i class="vi ${v}" title="${VER[v][0]}">${VER[v][1]}<span class="vh">${VER[v][0]}</span></i>` : c ? "" : `<b title="เรื่องที่เช็คแล้ว">${k || ""}</b>`}</button>`; }).join(""));
   const e = $("side-in"); if (e.dataset.h === html) return spy();
   const y = $("side").scrollTop, f = document.activeElement, i = e.contains(f) ? [...e.querySelectorAll("button,a,summary")].indexOf(f) : -1;
   e.innerHTML = html; e.dataset.h = html; $("side").scrollTop = y; if (i >= 0) e.querySelectorAll("button,a,summary")[i]?.focus({ preventScroll: true });

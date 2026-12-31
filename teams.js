@@ -106,3 +106,12 @@ const TEAMS = [
     flag: "อ้างรักษาโรคหรือผลเกินจริง ไม่มีเลขอนุญาต ใช้ภาพหรือเพลงไม่มีสิทธิ์ ข้อมูลลูกค้ารั่ว ไม่มีสัญญาเป็นลายลักษณ์อักษร เรื่องเสี่ยงสูงให้บอกว่าต้องถามทนายหรือหน่วยงาน",
     asks: ["คำนี้เสี่ยงผิดกฎไหม", "สินค้าหมวดนี้ต้องมีเอกสารอะไร", "เรื่องนี้ใครต้องรับผิดชอบตามกฎหมาย"] },
 ];
+
+// ลำดับขั้น: ใครรายงานใคร
+const LINES = [
+  { head: "cmo", name: "สายการตลาดและครีเอทีฟ", team: ["marketing", "graphic", "content", "live"] },
+  { head: "ecom", name: "สายขายและสินค้า", team: ["ae", "admin", "design", "warehouse"] },
+  { head: "finance", name: "สายการเงิน ข้อมูล และหลังบ้าน", team: ["data", "hr", "legal"] },
+];
+const headOf = (id) => LINES.find((l) => l.team.includes(id))?.head || "";
+const isHead = (id) => LINES.some((l) => l.head === id);
