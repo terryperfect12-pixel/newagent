@@ -98,7 +98,6 @@ ${c.text}
 </case>${(c.files || []).map((f) => `\n<file name="${f.name}">\n${f.text || "(ภาพ)"}\n</file>`).join("")}${c.imgs ? `\nสิ่งที่อ่านได้จากภาพแนบ:\n${c.imgs}` : ""}${(c.extra || []).map((e) => `\nข้อมูลเพิ่มจากหัวหน้า (${when(e.at)}):\n<more>\n${e.t}\n</more>`).join("")}`;
 
 const ERR = { not_granted: "ยังไม่ได้อนุญาตให้หน้านี้ใช้ Claude รีเฟรชแล้วกดอนุญาตก่อนครับ", rate_limited: "ใช้งานถี่หรือโควตา Claude เต็ม พักสักครู่แล้วกดเช็คต่อครับ", session_expired: "หมดเวลาเข้าสู่ระบบ กรุณาเข้า Claude ใหม่ครับ", refused: "Claude ไม่รับโจทย์นี้ ลองปรับข้อความครับ", invalid_json: "แยกโจทย์ไม่สำเร็จ กดเช็คต่ออีกครั้งครับ", prompt_too_large: "ข้อมูลยาวเกินไป ลองตัดให้สั้นลงครับ", sampling_disabled: "บัญชีนี้ใช้ Claude ในหน้านี้ไม่ได้ครับ", image_rejected: "เปิดภาพนี้ไม่ได้ ลองไฟล์ JPG หรือ PNG ครับ" };
-Object.assign(ERR, { no_key: "ยังไม่ได้ใส่คีย์ AI กดปุ่มใส่คีย์ AI มุมขวาบนครับ", bad_key: "คีย์ AI ใช้ไม่ได้ ใส่คีย์ใหม่ในหน้าตั้งค่าครับ", no_credit: "เครดิต Claude API หมด เติมใน Claude Console แล้วกดเช็คต่อครับ", overloaded: "ระบบ AI แน่นชั่วคราว รอสักครู่แล้วกดเช็คต่อครับ", network: "อินเทอร์เน็ตหลุดระหว่างทำงาน กดเช็คต่อได้เลยครับ", rate_limited: "เรียก AI ถี่เกินไปหรือถึงเพดานค่าใช้จ่าย พักสักครู่แล้วกดเช็คต่อครับ" });
 const errText = (e) => ERR[e?.code] || "เชื่อมต่อ AI สะดุด กดเช็คต่ออีกครั้งครับ";
 let noteT;
 function note(msg, keep) {
@@ -107,8 +106,9 @@ function note(msg, keep) {
   if (msg && !keep) noteT = setTimeout(() => note(""), 8000);
 }
 function ready() {
-  if (sample && db && loaded) return !window.needKey();
-  note(db && !loaded && !failed ? "กำลังโหลดข้อมูล รอสักครู่ครับ" : "เบราว์เซอร์นี้เก็บข้อมูลไม่ได้ ลองปิดโหมดไม่ระบุตัวตนครับ");
+  if (VIEW) { note("เว็บนี้ไว้ดูผลอย่างเดียว โยนโจทย์ได้ในลิงก์ Claude ครับ"); return false; }
+  if (sample && db && loaded) return true;
+  note(db && !loaded && !failed ? "กำลังโหลดข้อมูล รอสักครู่ครับ" : "ต้องเปิดหน้านี้ใน claude.ai และเข้าสู่ระบบ AI ถึงจะทำงานได้ครับ");
   return false;
 }
 async function save(path, data, how = "set") {
@@ -423,10 +423,13 @@ function liveText(key, text) {
   if (raf[key]) return; raf[key] = setTimeout(() => { delete raf[key]; const e = $("lv-" + key); if (e) e.innerHTML = md(text); }, 250);
 }
 const live = (key) => `<div id="lv-${esc(key)}">${S.live[key] ? md(S.live[key]) : '<p class="s">กำลังเช็ค…</p>'}</div>`;
-const route = () => location.hash.slice(1).split("/")[0] || "home";
+// รุ่นเว็บสาธารณะดูผลอย่างเดียว ไม่มี AI (web.js ตั้ง window.VIEW)
+const VIEW = !!window.VIEW;
+const route = () => { const r = location.hash.slice(1).split("/")[0] || "home"; return VIEW && r !== "cases" && !r.startsWith("case-") ? "home" : r; };
 // หน้าต่างย่อยของหน้านั้น เช่น #case-xxx/people แต่ละหัวข้อเปิดแยกกัน ไม่เรียงต่อกันในหน้าเดียว
 const ICO = { room: "M10 3v4M4 13v-3h12v3M10 7v6M2 13h4v4H2zM8 13h4v4H8zM14 13h4v4h-4z", sum: "M5 2h7l4 4v12H5zM8 9h5M8 13h5", people: "M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5", ask: "M3 4h14v10H9l-4 3v-3H3z", add: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 17c0-3.5 2.5-5.5 6-5.5 1.5 0 2.8.4 3.8 1M15 11v6M12 14h6", map: "M3 4h14v12H3zM3 9h14M8 4v12" };
 const WIN = { home: [["", "โยนโจทย์และห้องทำงาน", "room"], ["team", "รู้จักทีม", "people"], ["map", "ใครรับผิดชอบอะไร", "map"]], case: [["", "ห้องทำงานของทีม", "room"], ["sum", "สรุปจาก CEO", "sum"], ["people", "ผลของแต่ละคน", "people"], ["ask", "ถามหรือเพิ่มข้อมูล", "ask"], ["add", "เพิ่มคนช่วยเช็ค", "add"]] };
+if (VIEW) { WIN.home[0][1] = "ห้องทำงานของทีม"; WIN.case = WIN.case.filter((x) => x[0] !== "ask" && x[0] !== "add"); }
 const wins = () => (route() === "home" ? WIN.home : route().startsWith("case-") && curCase() ? WIN.case : []);
 const win = () => { const w = location.hash.split("/")[1] || ""; return wins().some((x) => x[0] === w) ? w : ""; };
 const toWin = (w) => { const x = "#" + route() + (w ? "/" + w : ""); if (location.hash === x || (!location.hash && !w && route() === "home")) draw(true); else location.hash = x; };
@@ -461,8 +464,8 @@ function home() {
   const l = S.cases.filter(inBrand), o = l.filter(open), ids = new Set(o.map((c) => c.id)), R = S.reports.filter((r) => ids.has(r.case) && r.verdict), t = team(S.who) || TEAMS[0], mine = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict);
   $("kpi").innerHTML = [["โจทย์ที่เปิดอยู่", o.length, ""], ["จุดที่มีปัญหา", R.filter((r) => r.verdict === "bad").length, ""], ["รอข้อมูลจากคุณ", R.filter((r) => r.verdict === "unk").length, "lime"]].map((k) => `<a href="#cases" class="card ${k[2]}"><small>${k[0]}</small><b>${k[1]}</b><i aria-hidden="true">↗</i></a>`).join("");
   const w = win();
-  if (w === "team") return `<div class="top"><h1>รู้จักทีม</h1></div>${tabs()}` + stage(TEAMS, t, "home", `<h3>โยนเรื่องแบบนี้ได้</h3>${t.asks.map((x) => `<p>${esc(x)}</p>`).join("")}`,
-    `<div><b>${mine.length}</b><small>เรื่องที่เช็คแล้ว</small></div><div><b>${mine.filter((r) => r.verdict === "bad").length}</b><small>เจอปัญหา</small></div><button data-go="team-${t.id}">${askName(t)}</button>`, `<h3>${t.name}</h3><p>${t.own}</p>`);
+  if (w === "team") return `<div class="top"><h1>รู้จักทีม</h1></div>${tabs()}` + stage(TEAMS, t, "home", `<h3>${VIEW ? "ตัวอย่างเรื่องที่ถามได้" : "โยนเรื่องแบบนี้ได้"}</h3>${t.asks.map((x) => `<p>${esc(x)}</p>`).join("")}`,
+    `<div><b>${mine.length}</b><small>เรื่องที่เช็คแล้ว</small></div><div><b>${mine.filter((r) => r.verdict === "bad").length}</b><small>เจอปัญหา</small></div>${VIEW ? "" : `<button data-go="team-${t.id}">${askName(t)}</button>`}`, `<h3>${t.name}</h3><p>${t.own}</p>`);
   if (w === "map") return `<div class="top"><h1>ใครรับผิดชอบอะไร</h1></div>${tabs()}${l.length ? `<div class="grid">${matrix(l)}${verdictChart(S.reports.filter((r) => inBrand(r) && r.verdict))}</div>` : `<div class="empty">ยังไม่มีโจทย์ โยนโจทย์แรกได้จากหน้าภาพรวม</div>`}`;
   return tabs() + (feat() ? flowBox(feat()) : "") + `<div class="grid">${l.length ? "" : `<div class="card c12"><h2>${loaded || !db ? "โยนโจทย์แรกแล้วจะเกิดอะไรขึ้น" : "กำลังโหลดโจทย์…"}</h2><div class="steps"><div><b>ส่งงานลงทีละขั้น</b><p>CEO แยกโจทย์ส่งให้หัวหน้าสาย แล้วหัวหน้าสายแตกงานให้ลูกทีม</p></div><div><b>กรองกลับขึ้นมา</b><p>ลูกทีมเช็คแล้วส่งให้หัวหน้าสายตรวจ ถ้าไม่ผ่านต้องแก้ก่อน</p></div><div><b>กลับมาอธิบาย</b><p>CEO รีเช็คผลที่กรองแล้วอีกชั้นแล้วสรุปให้ ถามต่อหรือเพิ่มข้อมูลให้รีเช็คใหม่ได้</p></div></div></div>`}</div>`;
 }
@@ -480,13 +483,13 @@ function caseView(id) {
   const w = win(), has = c.summary || S.live[sk] !== undefined;
   const box = {
     "": () => flowBox(c, 1),
-    sum: () => `<div class="grid">${S.live[sk] !== undefined ? `<section class="card c8 sum"><h2>CEO กำลังสรุป</h2>${live(sk)}</section>` : c.summary ? `<section class="card c8 sum"><h2>CEO สรุปให้หัวหน้า${run ? " (รอบก่อน)" : ""}</h2>${md(c.summary)}</section>` : ""}<section class="card ${has ? "c4" : "c12"}"><h2>โจทย์นี้คืออะไร</h2><p>${esc(c.understand || (c.status === "failed" ? "แยกโจทย์ไม่สำเร็จ" : "CEO กำลังอ่านโจทย์และดูว่าเป็นหน้าที่ใคร…"))}</p>${has ? "" : '<p class="s">สรุปจะขึ้นตรงนี้เมื่อทุกสายส่งผลให้ CEO แล้ว</p>'}${c.missing?.length ? `<h3>ข้อมูลที่ยังขาด</h3><ul>${c.missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button data-w="ask" data-m="more">เพิ่มข้อมูลที่ขาด</button>` : ""}<details><summary>ข้อความที่โยนมา</summary><p class="raw">${esc(c.text)}</p>${(c.files || []).map((f) => `<p class="s">แนบ ${esc(f.name)}</p>`).join("")}${(c.extra || []).map((e) => `<h3>เพิ่มเมื่อ ${when(e.at)}</h3><p class="raw">${esc(e.t)}</p>`).join("")}</details></section></div>`,
+    sum: () => `<div class="grid">${S.live[sk] !== undefined ? `<section class="card c8 sum"><h2>CEO กำลังสรุป</h2>${live(sk)}</section>` : c.summary ? `<section class="card c8 sum"><h2>CEO สรุปให้หัวหน้า${run ? " (รอบก่อน)" : ""}</h2>${md(c.summary)}</section>` : ""}<section class="card ${has ? "c4" : "c12"}"><h2>โจทย์นี้คืออะไร</h2><p>${esc(c.understand || (c.status === "failed" ? "แยกโจทย์ไม่สำเร็จ" : "CEO กำลังอ่านโจทย์และดูว่าเป็นหน้าที่ใคร…"))}</p>${has ? "" : '<p class="s">สรุปจะขึ้นตรงนี้เมื่อทุกสายส่งผลให้ CEO แล้ว</p>'}${c.missing?.length ? `<h3>ข้อมูลที่ยังขาด</h3><ul>${c.missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${VIEW ? "" : '<button data-w="ask" data-m="more">เพิ่มข้อมูลที่ขาด</button>'}` : ""}<details><summary>ข้อความที่โยนมา</summary><p class="raw">${esc(c.text)}</p>${(c.files || []).map((f) => `<p class="s">แนบ ${esc(f.name)}</p>`).join("")}${(c.extra || []).map((e) => `<h3>เพิ่มเมื่อ ${when(e.at)}</h3><p class="raw">${esc(e.t)}</p>`).join("")}</details></section></div>`,
     people: () => {
       if (!cur) return '<div class="empty">CEO ยังแยกโจทย์ไม่เสร็จ เลยยังไม่รู้ว่าใครต้องเช็ค</div>';
       const { t, m, r } = cur, rid = id + "~" + t.id, on = S.live[rid] !== undefined;
       return stage(L.map((x) => x.t), t, "case", `<h3>ส่วนที่รับผิดชอบ</h3><p>${esc(m.part || t.own)}</p>${r?.brief ? `<h3>${nm(team(headOf(t.id)))} สั่งว่า</h3><p>${esc(r.brief)}</p>` : ""}${m.why && !r?.brief ? `<h3>ทำไมต้องเป็นคนนี้</h3><p>${esc(m.why)}</p>` : ""}`,
         `<p class="say">${on ? "กำลังเช็คอยู่" : esc(r?.head || (r?.status === "failed" ? "เช็คไม่สำเร็จ" : "รอคิวเช็ค"))}</p>`, `<span class="role">${m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "lead" ? "กรองงานของสาย" : "ร่วมเช็ค"}</span>${c.tier ? `<p>รายงานต่อ ${boss(c, t.id)}</p>` : ""}${on ? "" : badge(r?.verdict)}`) +
-        `<article class="card read"><div class="row rh"><h2>${t.name}อธิบาย</h2>${r?.body && !on ? `<button data-w="ask" data-m="ask">${askName(t)}</button>` : ""}</div>${on ? "" : rvBox(c, t, r)}${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>`;
+        `<article class="card read"><div class="row rh"><h2>${t.name}อธิบาย</h2>${r?.body && !on && !VIEW ? `<button data-w="ask" data-m="ask">${askName(t)}</button>` : ""}</div>${on ? "" : rvBox(c, t, r)}${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>`;
     },
     ask: () => {
       if (!cur) return '<div class="empty">ถามหรือเพิ่มข้อมูลได้เมื่อ CEO แยกโจทย์เสร็จ</div>';
@@ -497,7 +500,7 @@ function caseView(id) {
     },
     add: () => rest.length ? `<section class="card read"><h2>คนที่ยังไม่ได้ช่วยเช็คโจทย์นี้</h2><p class="s">เลือกเพิ่มได้ ผลจะผ่านหัวหน้าสายก่อนถึง CEO เหมือนคนอื่น</p><div class="rest">${rest.map((m) => { const t = team(m.team); return t ? `<div>${face(t)}<span><b>${t.name}</b><small>${esc(m.why || (m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยวกับโจทย์นี้"))}</small></span><button data-add="${t.id}" ${run ? "disabled" : ""}>ให้ช่วยเช็ค</button></div>` : ""; }).join("")}</div></section>` : `<div class="empty">${c.map.length ? "ทุกตำแหน่งช่วยเช็คโจทย์นี้อยู่แล้ว" : "เพิ่มคนได้เมื่อ CEO แยกโจทย์เสร็จ"}</div>`,
   };
-  return `<div class="top"><div><p class="s">${esc(bname(c.brand))} ${when(c.at)}${c.round > 1 ? ` รีเช็คแล้ว ${c.round - 1} ครั้ง` : ""}</p><h1>${esc(c.title)}</h1></div><div class="row">${stText(c) ? `<span class="st">${stText(c)}</span>` : ""}${run ? '<button data-a="stop">หยุด</button>' : ""}${!run && (c.status === "failed" || isStale(c)) ? '<button class="lime" data-a="resume">เช็คต่อ</button>' : ""}${!run && c.status === "done" ? '<button data-a="close">ปิดเรื่อง</button>' : ""}${c.status === "closed" ? '<button data-a="reopen">เปิดใหม่</button>' : ""}${run ? "" : '<button data-a="del">ลบ</button>'}</div></div>
+  return `<div class="top"><div><p class="s">${esc(bname(c.brand))} ${when(c.at)}${c.round > 1 ? ` รีเช็คแล้ว ${c.round - 1} ครั้ง` : ""}</p><h1>${esc(c.title)}</h1></div><div class="row">${stText(c) ? `<span class="st">${stText(c)}</span>` : ""}${run ? '<button data-a="stop">หยุด</button>' : ""}${VIEW ? "" : `${!run && (c.status === "failed" || isStale(c)) ? '<button class="lime" data-a="resume">เช็คต่อ</button>' : ""}${!run && c.status === "done" ? '<button data-a="close">ปิดเรื่อง</button>' : ""}${c.status === "closed" ? '<button data-a="reopen">เปิดใหม่</button>' : ""}${run ? "" : '<button data-a="del">ลบ</button>'}`}</div></div>
 ${tabs()}${box[w]()}`;
 }
 // แถบหน้าต่างบนจอเล็ก จอใหญ่ใช้แถบซ้าย
@@ -695,6 +698,7 @@ document.addEventListener("click", async (ev) => {
   if (d.w !== undefined || d.m) { if (d.m) S.mode = d.m; menu(false); if (d.w === undefined) return draw(true); S.play = null; return toWin(d.w); }
   if (d.v !== undefined) { S.v = d.v; if (d.v) S.filter = "all"; menu(false); if (route() === "cases") return draw(true); return void (location.hash = "cases"); }
   if (d.bpick) { const s = $("brand"); s.value = S.brand === d.bpick ? "" : d.bpick; return s.dispatchEvent(new Event("change", { bubbles: true })); }
+  if (d.go && VIEW) { S.who = d.go.slice(5); S.anim = true; menu(false); if (location.hash === "#home/team") return draw(true); return void (location.hash = "home/team"); }
   if (d.go) return void (location.hash = d.go);
   if (d.pick) return pick(d.kind, d.pick);
   if (d.rm) { S.att[d.rm].splice(+d.i, 1); return drawAtt(d.rm); }
