@@ -330,14 +330,14 @@ ${done.map(({ t, m, r }) => `<report team="${t.name}" role="หัวหน้�
 }
 async function resume(c) {
   if (!ready()) return;
-  c = { ...c };
+  c = { ...c }; toWin("");
   if (!c.map.length) return triage(c);
   checkAll(c, reps(c).filter((x) => stale(c, x)).map((x) => x.t.id));
 }
 async function recheck(c, text) {
   if (!ready() || S.run[c.id]) return;
   c = { ...c }; const a = S.att.case, blobs = a.filter((f) => f.blob).map((f) => f.blob);
-  S.att.case = []; S.draft["more-" + c.id] = ""; const mb = $("more"); if (mb) mb.value = "";
+  S.att.case = []; S.draft["more-" + c.id] = ""; toWin(""); const mb = $("more"); if (mb) mb.value = "";
   let t = text + a.filter((f) => f.text).map((f) => `\n[ไฟล์ ${f.name}]\n${f.text}`).join("");
   if (blobs.length) {
     S.imgs[c.id] = [...(S.imgs[c.id] || []), ...blobs].slice(-(imgLim?.maxCount || 4));
@@ -350,7 +350,7 @@ async function recheck(c, text) {
 }
 async function addRole(c, tid) {
   if (!ready() || S.run[c.id]) return;
-  c = { ...c }; const t = team(tid);
+  c = { ...c }; const t = team(tid); toWin("");
   await put(c, { map: c.map.map((m) => (m.team === tid ? { ...m, level: "part", part: m.part || t.own } : m)) });
   S.sel[c.id] = tid; checkAll(c, [tid]);
 }
@@ -423,7 +423,13 @@ function liveText(key, text) {
   if (raf[key]) return; raf[key] = setTimeout(() => { delete raf[key]; const e = $("lv-" + key); if (e) e.innerHTML = md(text); }, 250);
 }
 const live = (key) => `<div id="lv-${esc(key)}">${S.live[key] ? md(S.live[key]) : '<p class="s">กำลังเช็ค…</p>'}</div>`;
-const route = () => location.hash.slice(1) || "home";
+const route = () => location.hash.slice(1).split("/")[0] || "home";
+// หน้าต่างย่อยของหน้านั้น เช่น #case-xxx/people แต่ละหัวข้อเปิดแยกกัน ไม่เรียงต่อกันในหน้าเดียว
+const ICO = { room: "M10 3v4M4 13v-3h12v3M10 7v6M2 13h4v4H2zM8 13h4v4H8zM14 13h4v4h-4z", sum: "M5 2h7l4 4v12H5zM8 9h5M8 13h5", people: "M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5", ask: "M3 4h14v10H9l-4 3v-3H3z", add: "M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 17c0-3.5 2.5-5.5 6-5.5 1.5 0 2.8.4 3.8 1M15 11v6M12 14h6", map: "M3 4h14v12H3zM3 9h14M8 4v12" };
+const WIN = { home: [["", "โยนโจทย์และห้องทำงาน", "room"], ["team", "รู้จักทีม", "people"], ["map", "ใครรับผิดชอบอะไร", "map"]], case: [["", "ห้องทำงานของทีม", "room"], ["sum", "สรุปจาก CEO", "sum"], ["people", "ผลของแต่ละคน", "people"], ["ask", "ถามหรือเพิ่มข้อมูล", "ask"], ["add", "เพิ่มคนช่วยเช็ค", "add"]] };
+const wins = () => (route() === "home" ? WIN.home : route().startsWith("case-") && curCase() ? WIN.case : []);
+const win = () => { const w = location.hash.split("/")[1] || ""; return wins().some((x) => x[0] === w) ? w : ""; };
+const toWin = (w) => { const x = "#" + route() + (w ? "/" + w : ""); if (location.hash === x || (!location.hash && !w && route() === "home")) draw(true); else location.hash = x; };
 const isStale = (c) => ["triage", "checking", "summing"].includes(c.status) && !S.run[c.id] && now() - c.upd > STALE;
 const open = (c) => c.status !== "closed";
 const badge = (v) => (VER[v] ? `<span class="bd ${v}"><i>${VER[v][1]}</i>${VER[v][0]}</span>` : "");
@@ -437,26 +443,28 @@ const wide = (s) => [...s.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, "")].le
 // เวทีเลือกคน: list = ตำแหน่งที่เลื่อนได้, cur = คนที่เลือก, facts = รายการมุมขวา, foot = แถวล่าง
 function stage(list, cur, kind, facts, foot, lead) {
   const i = list.findIndex((t) => t.id === cur.id), at = (d) => list[(i + d + list.length) % list.length].id, name = cur.name.replace(/ \(.*/, "");
-  return `<section class="stage ${S.anim ? "in" : ""}" style="--k:${color(cur)}" aria-label="เลือกคนในทีม" data-s="${kind === "case" ? "ผลของแต่ละคน" : "เลือกคนในทีม"}"><div class="lead">${lead}</div>
+  return `<section class="stage ${S.anim ? "in" : ""}" style="--k:${color(cur)}" aria-label="เลือกคนในทีม"><div class="lead">${lead}</div>
 <div class="show"><p class="big" style="--n:${Math.max(5, wide(name))}">${name}</p>${hero(cur)}</div>
 <div class="facts">${facts}</div>
 <div class="reel">${list.length > 1 ? `<button class="ar" data-pick="${at(-1)}" data-kind="${kind}" aria-label="คนก่อนหน้า">‹</button>` : ""}<div class="th">${list.map((t) => { const v = kind === "case" ? S.cv[t.id] : ""; return `<button data-pick="${t.id}" data-kind="${kind}" aria-pressed="${t.id === cur.id}" aria-label="${t.name}${VER[v] ? " " + VER[v][0] : ""}" title="${t.name}" class="${working(t.id) ? "busy" : ""}">${face(t)}${VER[v] ? `<i class="${v}">${VER[v][1]}</i>` : ""}</button>`; }).join("")}</div>${list.length > 1 ? `<button class="ar" data-pick="${at(1)}" data-kind="${kind}" aria-label="คนถัดไป">›</button>` : ""}</div>
 <div class="foot">${foot}</div></section>`;
 }
 function matrix(l) {
-  return `<div class="card c8" data-s="ใครรับผิดชอบโจทย์ไหน"><h2>ใครรับผิดชอบโจทย์ไหน</h2><div class="scroll"><table class="mx"><thead><tr><th class="name">โจทย์</th>${TEAMS.map((t) => `<th title="${t.name}">${face(t)}<span class="vh">${t.name}</span></th>`).join("")}</tr></thead><tbody>${l.slice(0, 6).map((c) => `<tr><th class="name"><a href="#case-${esc(c.id)}">${esc(cut(c.title, 46))}</a></th>${TEAMS.map((t) => { const m = reps(c).find((x) => x.t.id === t.id)?.m || c.map.find((x) => x.team === t.id), r = rep(c.id, t.id), on = m && ["owner", "part", "lead"].includes(m.level); const say = `${t.name}: ${!m ? "ยังไม่แยก" : m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "part" ? "ร่วมเช็ค" : m.level === "lead" ? "หัวหน้าสาย กรองงาน" : m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยว"}${on && VER[r?.verdict] ? " " + VER[r.verdict][0] : ""}`; return `<td><span class="ce ${on ? r?.verdict || "wait" : m?.level || ""} ${m?.level === "owner" ? "own" : ""}" title="${say}">${on ? VER[r?.verdict]?.[1] || "…" : ""}<span class="vh">${say}</span></span></td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="key">${Object.keys(VER).map(badge).join("")}<span class="bd"><i class="ce own"></i>เจ้าของเรื่อง</span></p></div>`;
+  return `<div class="card c8"><h2>ใครรับผิดชอบโจทย์ไหน</h2><div class="scroll"><table class="mx"><thead><tr><th class="name">โจทย์</th>${TEAMS.map((t) => `<th title="${t.name}">${face(t)}<span class="vh">${t.name}</span></th>`).join("")}</tr></thead><tbody>${l.slice(0, 6).map((c) => `<tr><th class="name"><a href="#case-${esc(c.id)}">${esc(cut(c.title, 46))}</a></th>${TEAMS.map((t) => { const m = reps(c).find((x) => x.t.id === t.id)?.m || c.map.find((x) => x.team === t.id), r = rep(c.id, t.id), on = m && ["owner", "part", "lead"].includes(m.level); const say = `${t.name}: ${!m ? "ยังไม่แยก" : m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "part" ? "ร่วมเช็ค" : m.level === "lead" ? "หัวหน้าสาย กรองงาน" : m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยว"}${on && VER[r?.verdict] ? " " + VER[r.verdict][0] : ""}`; return `<td><span class="ce ${on ? r?.verdict || "wait" : m?.level || ""} ${m?.level === "owner" ? "own" : ""}" title="${say}">${on ? VER[r?.verdict]?.[1] || "…" : ""}<span class="vh">${say}</span></span></td>`; }).join("")}</tr>`).join("")}</tbody></table></div><p class="key">${Object.keys(VER).map(badge).join("")}<span class="bd"><i class="ce own"></i>เจ้าของเรื่อง</span></p></div>`;
 }
 function verdictChart(l) {
   const n = Object.keys(VER).map((v) => [v, l.filter((r) => r.verdict === v).length]), m = Math.max(1, ...n.map((x) => x[1]));
-  return `<div class="card c4" data-s="ผลเช็คทั้งหมด"><h2>ผลเช็คทั้งหมด ${l.length} ครั้ง</h2><div class="bars">${n.map(([v, k]) => `<div><b>${k}</b><span class="${v}" style="height:${Math.round((k / m) * 150)}px"></span><small>${VER[v][0]}</small></div>`).join("")}</div></div>`;
+  return `<div class="card c4"><h2>ผลเช็คทั้งหมด ${l.length} ครั้ง</h2><div class="bars">${n.map(([v, k]) => `<div><b>${k}</b><span class="${v}" style="height:${Math.round((k / m) * 150)}px"></span><small>${VER[v][0]}</small></div>`).join("")}</div></div>`;
 }
 const row = (c) => `<a class="case" href="#case-${esc(c.id)}"><span class="fs">${(c.map.length ? reps(c).map((x) => x.t) : [team("ceo")]).slice(0, 6).map(face).join("")}</span><span><b>${esc(c.title)}</b><small>${esc(bname(c.brand))} ${when(c.at)}</small></span><span>${["done", "closed"].includes(c.status) ? badge(worst(c)) : ""}${stText(c) ? `<span class="st">${stText(c)}</span>` : ""}</span></a>`;
 function home() {
   const l = S.cases.filter(inBrand), o = l.filter(open), ids = new Set(o.map((c) => c.id)), R = S.reports.filter((r) => ids.has(r.case) && r.verdict), t = team(S.who) || TEAMS[0], mine = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict);
   $("kpi").innerHTML = [["โจทย์ที่เปิดอยู่", o.length, ""], ["จุดที่มีปัญหา", R.filter((r) => r.verdict === "bad").length, ""], ["รอข้อมูลจากคุณ", R.filter((r) => r.verdict === "unk").length, "lime"]].map((k) => `<a href="#cases" class="card ${k[2]}"><small>${k[0]}</small><b>${k[1]}</b><i aria-hidden="true">↗</i></a>`).join("");
-  return (feat() ? flowBox(feat()) : "") + stage(TEAMS, t, "home", `<h3>โยนเรื่องแบบนี้ได้</h3>${t.asks.map((x) => `<p>${esc(x)}</p>`).join("")}`,
-    `<div><b>${mine.length}</b><small>เรื่องที่เช็คแล้ว</small></div><div><b>${mine.filter((r) => r.verdict === "bad").length}</b><small>เจอปัญหา</small></div><button data-go="team-${t.id}">${askName(t)}</button>`, `<h3>${t.name}</h3><p>${t.own}</p>`) +
-    `<div class="grid">${l.length ? matrix(l) + verdictChart(S.reports.filter((r) => inBrand(r) && r.verdict)) + `<div class="card c12" data-s="โจทย์ล่าสุด"><h2>โจทย์ล่าสุด</h2>${l.slice(0, 5).map(row).join("")}</div>` : `<div class="card c12"><h2>${loaded || !db ? "โยนโจทย์แรกแล้วจะเกิดอะไรขึ้น" : "กำลังโหลดโจทย์…"}</h2><div class="steps"><div><b>ส่งงานลงทีละขั้น</b><p>CEO แยกโจทย์ส่งให้หัวหน้าสาย แล้วหัวหน้าสายแตกงานให้ลูกทีม</p></div><div><b>กรองกลับขึ้นมา</b><p>ลูกทีมเช็คแล้วส่งให้หัวหน้าสายตรวจ ถ้าไม่ผ่านต้องแก้ก่อน</p></div><div><b>กลับมาอธิบาย</b><p>CEO รีเช็คผลที่กรองแล้วอีกชั้นแล้วสรุปให้ ถามต่อหรือเพิ่มข้อมูลให้รีเช็คใหม่ได้</p></div></div></div>`}</div>`;
+  const w = win();
+  if (w === "team") return `<div class="top"><h1>รู้จักทีม</h1></div>${tabs()}` + stage(TEAMS, t, "home", `<h3>โยนเรื่องแบบนี้ได้</h3>${t.asks.map((x) => `<p>${esc(x)}</p>`).join("")}`,
+    `<div><b>${mine.length}</b><small>เรื่องที่เช็คแล้ว</small></div><div><b>${mine.filter((r) => r.verdict === "bad").length}</b><small>เจอปัญหา</small></div><button data-go="team-${t.id}">${askName(t)}</button>`, `<h3>${t.name}</h3><p>${t.own}</p>`);
+  if (w === "map") return `<div class="top"><h1>ใครรับผิดชอบอะไร</h1></div>${tabs()}${l.length ? `<div class="grid">${matrix(l)}${verdictChart(S.reports.filter((r) => inBrand(r) && r.verdict))}</div>` : `<div class="empty">ยังไม่มีโจทย์ โยนโจทย์แรกได้จากหน้าภาพรวม</div>`}`;
+  return tabs() + (feat() ? flowBox(feat()) : "") + `<div class="grid">${l.length ? "" : `<div class="card c12"><h2>${loaded || !db ? "โยนโจทย์แรกแล้วจะเกิดอะไรขึ้น" : "กำลังโหลดโจทย์…"}</h2><div class="steps"><div><b>ส่งงานลงทีละขั้น</b><p>CEO แยกโจทย์ส่งให้หัวหน้าสาย แล้วหัวหน้าสายแตกงานให้ลูกทีม</p></div><div><b>กรองกลับขึ้นมา</b><p>ลูกทีมเช็คแล้วส่งให้หัวหน้าสายตรวจ ถ้าไม่ผ่านต้องแก้ก่อน</p></div><div><b>กลับมาอธิบาย</b><p>CEO รีเช็คผลที่กรองแล้วอีกชั้นแล้วสรุปให้ ถามต่อหรือเพิ่มข้อมูลให้รีเช็คใหม่ได้</p></div></div></div>`}</div>`;
 }
 // ผลการกรองงาน: ของลูกทีมคือสิ่งที่หัวหน้าตรวจ ของหัวหน้าสายคือสิ่งที่ตรวจลูกทีม
 function rvBox(c, t, r) {
@@ -469,22 +477,31 @@ function caseView(id) {
   if (!c) return `<div class="empty">${loaded ? "ไม่พบโจทย์นี้ อาจถูกลบไปแล้ว" : "กำลังโหลดโจทย์…"}</div>`;
   const L = reps(c), run = !!S.run[c.id], cur = L.find((x) => x.t.id === S.sel[id]) || L.find((x) => x.m.level === "owner") || L[0], rest = c.map.filter((m) => m.team !== "ceo" && !L.some((x) => x.t.id === m.team)), sk = "s-" + id;
   S.cv = Object.fromEntries(L.map((x) => [x.t.id, x.r?.status === "done" ? x.r.verdict : ""]));
-  let main = "";
-  if (cur) {
-    const { t, m, r } = cur, rid = id + "~" + t.id, key = "q-" + rid, on = S.live[rid] !== undefined, asking = S.live[key] !== undefined;
-    main = stage(L.map((x) => x.t), t, "case", `<h3>ส่วนที่รับผิดชอบ</h3><p>${esc(m.part || t.own)}</p>${r?.brief ? `<h3>${nm(team(headOf(t.id)))} สั่งว่า</h3><p>${esc(r.brief)}</p>` : ""}${m.why && !r?.brief ? `<h3>ทำไมต้องเป็นคนนี้</h3><p>${esc(m.why)}</p>` : ""}`,
-      `<p class="say">${on ? "กำลังเช็คอยู่" : esc(r?.head || (r?.status === "failed" ? "เช็คไม่สำเร็จ" : "รอคิวเช็ค"))}</p>`, `<span class="role">${m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "lead" ? "กรองงานของสาย" : "ร่วมเช็ค"}</span>${c.tier ? `<p>รายงานต่อ ${boss(c, t.id)}</p>` : ""}${on ? "" : badge(r?.verdict)}`) +
-      `<div class="grid"><article class="card c8" data-s="คำอธิบายเต็ม"><h2>${t.name}อธิบาย</h2>${on ? "" : rvBox(c, t, r)}${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>
-<section class="card c4 qa" data-s="ถามต่อ"><h2>ถามต่อ</h2>${(r?.qa || []).map((x) => `<p class="me">${esc(x.q)}</p>${md(x.a)}`).join("")}${asking ? `<p class="me">${esc(S.asking?.[key])}</p>${live(key)}` : ""}${r?.body && !on ? `<form id="qf" data-r="${esc(rid)}"><textarea id="q" rows="3" aria-label="ถามต่อ" placeholder="ตรงไหนยังไม่เข้าใจ ถามได้เลย">${esc(S.draft[key] || "")}</textarea><button class="lime" ${asking ? "disabled" : ""}>${askName(t)}</button></form>` : '<p class="s">ถามได้เมื่อเช็คเสร็จ</p>'}</section></div>`;
-  }
+  const w = win(), has = c.summary || S.live[sk] !== undefined;
+  const box = {
+    "": () => flowBox(c, 1),
+    sum: () => `<div class="grid">${S.live[sk] !== undefined ? `<section class="card c8 sum"><h2>CEO กำลังสรุป</h2>${live(sk)}</section>` : c.summary ? `<section class="card c8 sum"><h2>CEO สรุปให้หัวหน้า${run ? " (รอบก่อน)" : ""}</h2>${md(c.summary)}</section>` : ""}<section class="card ${has ? "c4" : "c12"}"><h2>โจทย์นี้คืออะไร</h2><p>${esc(c.understand || (c.status === "failed" ? "แยกโจทย์ไม่สำเร็จ" : "CEO กำลังอ่านโจทย์และดูว่าเป็นหน้าที่ใคร…"))}</p>${has ? "" : '<p class="s">สรุปจะขึ้นตรงนี้เมื่อทุกสายส่งผลให้ CEO แล้ว</p>'}${c.missing?.length ? `<h3>ข้อมูลที่ยังขาด</h3><ul>${c.missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button data-w="ask" data-m="more">เพิ่มข้อมูลที่ขาด</button>` : ""}<details><summary>ข้อความที่โยนมา</summary><p class="raw">${esc(c.text)}</p>${(c.files || []).map((f) => `<p class="s">แนบ ${esc(f.name)}</p>`).join("")}${(c.extra || []).map((e) => `<h3>เพิ่มเมื่อ ${when(e.at)}</h3><p class="raw">${esc(e.t)}</p>`).join("")}</details></section></div>`,
+    people: () => {
+      if (!cur) return '<div class="empty">CEO ยังแยกโจทย์ไม่เสร็จ เลยยังไม่รู้ว่าใครต้องเช็ค</div>';
+      const { t, m, r } = cur, rid = id + "~" + t.id, on = S.live[rid] !== undefined;
+      return stage(L.map((x) => x.t), t, "case", `<h3>ส่วนที่รับผิดชอบ</h3><p>${esc(m.part || t.own)}</p>${r?.brief ? `<h3>${nm(team(headOf(t.id)))} สั่งว่า</h3><p>${esc(r.brief)}</p>` : ""}${m.why && !r?.brief ? `<h3>ทำไมต้องเป็นคนนี้</h3><p>${esc(m.why)}</p>` : ""}`,
+        `<p class="say">${on ? "กำลังเช็คอยู่" : esc(r?.head || (r?.status === "failed" ? "เช็คไม่สำเร็จ" : "รอคิวเช็ค"))}</p>`, `<span class="role">${m.level === "owner" ? "เจ้าของเรื่อง" : m.level === "lead" ? "กรองงานของสาย" : "ร่วมเช็ค"}</span>${c.tier ? `<p>รายงานต่อ ${boss(c, t.id)}</p>` : ""}${on ? "" : badge(r?.verdict)}`) +
+        `<article class="card read"><div class="row rh"><h2>${t.name}อธิบาย</h2>${r?.body && !on ? `<button data-w="ask" data-m="ask">${askName(t)}</button>` : ""}</div>${on ? "" : rvBox(c, t, r)}${on ? live(rid) : r?.body ? md(r.body) : `<p class="s">${r?.status === "failed" ? "รอบนี้เช็คไม่สำเร็จ กดเช็คต่อด้านบนได้" : "ยังไม่ถึงคิว"}</p>`}</article>`;
+    },
+    ask: () => {
+      if (!cur) return '<div class="empty">ถามหรือเพิ่มข้อมูลได้เมื่อ CEO แยกโจทย์เสร็จ</div>';
+      const { t, r } = cur, rid = id + "~" + t.id, key = "q-" + rid, on = S.live[rid] !== undefined, asking = S.live[key] !== undefined, more = S.mode === "more";
+      const sw = `<div class="seg" role="group" aria-label="ต้องการทำอะไร"><button data-m="ask" aria-pressed="${!more}"><b>ถามให้เข้าใจ</b><small>ถามคนเดียว ผลเช็คไม่เปลี่ยน</small></button><button data-m="more" aria-pressed="${more}"><b>เพิ่มข้อมูล</b><small>ทั้งทีมเช็คใหม่จากข้อมูลนี้</small></button></div>`;
+      return `<section class="card read qa">${sw}${more ? `${c.missing?.length ? `<h3>ข้อมูลที่ยังขาด</h3><ul>${c.missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<form id="moref"><textarea id="more" rows="5" aria-label="ข้อมูลเพิ่ม" placeholder="ตอบข้อมูลที่ขาด หรือวางตัวเลขล่าสุด">${esc(S.draft["more-" + id] || "")}</textarea><div class="al" id="al-case"></div><div class="row"><label class="btn">แนบไฟล์<input type="file" id="at-case" multiple accept="image/*,.csv,.tsv,.txt,.md,.json"></label><button class="lime" ${run ? "disabled" : ""}>รีเช็คทั้งทีม</button></div></form>`
+        : `<h3>ถามใคร</h3><div class="row who2">${L.map((x) => `<button class="cp" data-pick="${x.t.id}" data-kind="case" aria-pressed="${x.t.id === t.id}">${face(x.t)}<span>${nm(x.t)}</span></button>`).join("")}</div>${(r?.qa || []).map((x) => `<p class="me">${esc(x.q)}</p>${md(x.a)}`).join("")}${asking ? `<p class="me">${esc(S.asking?.[key])}</p>${live(key)}` : ""}${r?.body && !on ? `<form id="qf" data-r="${esc(rid)}"><textarea id="q" rows="4" aria-label="คำถาม" placeholder="ตรงไหนยังไม่เข้าใจ ถามได้เลย">${esc(S.draft[key] || "")}</textarea><button class="lime" ${asking ? "disabled" : ""}>${askName(t)}</button></form>` : `<p class="s">ถาม${nm(t)}ได้เมื่อเช็คเสร็จ</p>`}`}</section>`;
+    },
+    add: () => rest.length ? `<section class="card read"><h2>คนที่ยังไม่ได้ช่วยเช็คโจทย์นี้</h2><p class="s">เลือกเพิ่มได้ ผลจะผ่านหัวหน้าสายก่อนถึง CEO เหมือนคนอื่น</p><div class="rest">${rest.map((m) => { const t = team(m.team); return t ? `<div>${face(t)}<span><b>${t.name}</b><small>${esc(m.why || (m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยวกับโจทย์นี้"))}</small></span><button data-add="${t.id}" ${run ? "disabled" : ""}>ให้ช่วยเช็ค</button></div>` : ""; }).join("")}</div></section>` : `<div class="empty">${c.map.length ? "ทุกตำแหน่งช่วยเช็คโจทย์นี้อยู่แล้ว" : "เพิ่มคนได้เมื่อ CEO แยกโจทย์เสร็จ"}</div>`,
+  };
   return `<div class="top"><div><p class="s">${esc(bname(c.brand))} ${when(c.at)}${c.round > 1 ? ` รีเช็คแล้ว ${c.round - 1} ครั้ง` : ""}</p><h1>${esc(c.title)}</h1></div><div class="row">${stText(c) ? `<span class="st">${stText(c)}</span>` : ""}${run ? '<button data-a="stop">หยุด</button>' : ""}${!run && (c.status === "failed" || isStale(c)) ? '<button class="lime" data-a="resume">เช็คต่อ</button>' : ""}${!run && c.status === "done" ? '<button data-a="close">ปิดเรื่อง</button>' : ""}${c.status === "closed" ? '<button data-a="reopen">เปิดใหม่</button>' : ""}${run ? "" : '<button data-a="del">ลบ</button>'}</div></div>
-${flowBox(c, 1)}
-<div class="grid"><section class="card ${c.summary || S.live[sk] !== undefined ? "c4" : "c12"}" data-s="โจทย์นี้คืออะไร"><h2>โจทย์นี้คืออะไร</h2><p>${esc(c.understand || (c.status === "failed" ? "แยกโจทย์ไม่สำเร็จ" : "CEO กำลังอ่านโจทย์และดูว่าเป็นหน้าที่ใคร…"))}</p>${c.missing?.length ? `<h3>ข้อมูลที่ยังขาด</h3><ul>${c.missing.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<details><summary>ข้อความที่โยนมา</summary><p class="raw">${esc(c.text)}</p>${(c.files || []).map((f) => `<p class="s">แนบ ${esc(f.name)}</p>`).join("")}${(c.extra || []).map((e) => `<h3>เพิ่มเมื่อ ${when(e.at)}</h3><p class="raw">${esc(e.t)}</p>`).join("")}</details></section>
-${S.live[sk] !== undefined ? `<section class="card c8 sum" data-s="CEO สรุป"><h2>CEO กำลังสรุป</h2>${live(sk)}</section>` : c.summary ? `<section class="card c8 sum" data-s="CEO สรุป"><h2>CEO สรุปให้หัวหน้า${run ? " (รอบก่อน)" : ""}</h2>${md(c.summary)}</section>` : ""}</div>
-${main}
-${c.map.length ? `<div class="grid"><section class="card c6" data-s="เพิ่มข้อมูลแล้วรีเช็ค"><h2>มีข้อมูลเพิ่ม ให้รีเช็คใหม่</h2><form id="moref"><textarea id="more" rows="4" aria-label="ข้อมูลเพิ่ม" placeholder="ตอบข้อมูลที่ขาด หรือวางตัวเลขล่าสุด ทุกคนจะเช็คใหม่จากข้อมูลนี้">${esc(S.draft["more-" + id] || "")}</textarea><div class="al" id="al-case"></div><div class="row"><label class="btn">แนบไฟล์<input type="file" id="at-case" multiple accept="image/*,.csv,.tsv,.txt,.md,.json"></label><button class="lime" ${run ? "disabled" : ""}>รีเช็คทั้งทีม</button></div></form></section>
-<section class="card c6" data-s="ตำแหน่งอื่น"><h2>ไม่ได้อยู่ในหน้าที่หลักของโจทย์นี้</h2><div class="rest">${rest.map((m) => { const t = team(m.team); return t ? `<div>${face(t)}<span><b>${t.name}</b><small>${esc(m.why || (m.level === "minor" ? "เกี่ยวเล็กน้อย" : "ไม่เกี่ยวกับโจทย์นี้"))}</small></span><button data-add="${t.id}" ${run ? "disabled" : ""}>ให้ช่วยเช็ค</button></div>` : ""; }).join("")}</div></section></div>` : ""}`;
+${tabs()}${box[w]()}`;
 }
+// แถบหน้าต่างบนจอเล็ก จอใหญ่ใช้แถบซ้าย
+const tabs = () => `<div class="tabs scroll" role="navigation" aria-label="หน้าต่าง">${wins().map(([k, n]) => `<button class="pill" data-w="${k}" aria-pressed="${win() === k}">${n}</button>`).join("")}</div>`;
 function casesView() {
   const l = S.cases.filter((c) => inBrand(c) && (!S.v || reps(c).some((x) => x.r?.verdict === S.v))), f = l.filter((c) => S.filter === "all" || (S.filter === "open") === open(c));
   return `<div class="top"><h1>${S.v ? "โจทย์ที่มีผล" + VER[S.v][0] : "โจทย์ทั้งหมด"}</h1><div class="row">${S.v ? '<button data-v="">ดูทุกผล</button>' : ""}${[["open", "เปิดอยู่"], ["closed", "ปิดแล้ว"], ["all", "ทั้งหมด"]].map(([k, v]) => `<button class="pill" data-f="${k}" aria-pressed="${S.filter === k}">${v} ${k === "all" ? l.length : l.filter((c) => (k === "open") === open(c)).length}</button>`).join("")}</div></div>${f.length ? `<div class="card">${f.map(row).join("")}</div>` : `<div class="empty">${loaded || !db ? "ยังไม่มีโจทย์ในหมวดนี้ โยนโจทย์ได้จากหน้าภาพรวม" : "กำลังโหลดโจทย์…"}</div>`}`;
@@ -605,7 +622,7 @@ function paintFlow() {
   setHtml("f-log", lg.reverse().map(([a, b, t]) => `<li><b>${a} → ${b}</b><span>${esc(cut(t, 170))}</span></li>`).join(""));
 }
 setInterval(() => { if ($("flow")) paintFlow(); }, 300);
-const flowBox = (c, solo) => `<section class="card flow ${solo ? "solo" : ""}" id="flow" data-s="ห้องทำงานของทีม">${solo ? "" : `<div class="row ft">${S.cases.filter(inBrand).slice(0, 4).map((x) => `<button class="pill" data-feat="${esc(x.id)}" aria-pressed="${x.id === c.id}">${esc(cut(x.title, 38))}</button>`).join("")}<a class="btn" href="#case-${esc(c.id)}">อ่านผลเต็ม</a></div>`}<div class="fh"><div><small>${S.play?.id === c.id ? "กำลังเล่นย้อนหลังจากผลที่บันทึกไว้" : "ห้องทำงานสด"}</small><h2 id="f-now" role="status"></h2></div>${S.play?.id === c.id ? '<button data-a="noplay">ข้ามไปตอนจบ</button>' : canPlay(c) ? '<button class="lime" data-a="play">ดูการทำงานย้อนหลัง</button>' : ""}</div>
+const flowBox = (c, solo) => `<section class="card flow ${solo ? "solo" : ""}" id="flow">${solo ? "" : `<div class="row ft">${S.cases.filter(inBrand).slice(0, 4).map((x) => `<button class="pill" data-feat="${esc(x.id)}" aria-pressed="${x.id === c.id}">${esc(cut(x.title, 38))}</button>`).join("")}<a class="btn" href="#case-${esc(c.id)}/sum">อ่านสรุปจาก CEO</a></div>`}<div class="fh"><div><small>${S.play?.id === c.id ? "กำลังเล่นย้อนหลังจากผลที่บันทึกไว้" : "ห้องทำงานสด"}</small><h2 id="f-now" role="status"></h2></div>${S.play?.id === c.id ? '<button data-a="noplay">ข้ามไปตอนจบ</button>' : canPlay(c) ? '<button class="lime" data-a="play">ดูการทำงานย้อนหลัง</button>' : ""}</div>
 <div class="py"><p class="tl">ขั้น 1 ผู้บริหารสูงสุด</p><div class="nd" id="f-aum"></div><div class="lk v" id="f-l1"></div><p class="tl">ขั้น 2 แยกงานและสรุป</p><div class="nd ceo" id="f-ceo"></div><div class="lk" id="f-l2"></div><p class="tl">ขั้น 3 หัวหน้าสาย และขั้น 4 ลูกทีม</p><div class="tm" id="f-team"></div></div>
 <h3>ใครส่งอะไรให้ใคร</h3><ol class="lg" id="f-log" tabindex="0" aria-label="ลำดับการส่งงาน"></ol></section>`;
 
@@ -617,29 +634,18 @@ const bar = (n, m) => `<span class="pg"><i style="width:${m ? Math.round((n / m)
 const group = (k, name, more, html) => `<details class="gp" data-g="${k}" ${S.fold[k] ? "" : "open"}><summary>${name}<small>${more}</small></summary>${html}</details>`;
 function side() {
   const c = route().startsWith("case-") ? curCase() : null, l = S.cases.filter(inBrand), scope = c ? [c] : l.filter(open), X = scope.flatMap(reps), n = X.filter((x) => x.r?.status === "done").length, V = Object.keys(VER).map((v) => [v, X.filter((x) => x.r?.status === "done" && x.r.verdict === v).length]);
-  const rt = route(), pct = X.length ? n / X.length : 0, T = 23, secs = [...document.querySelectorAll("main [data-s]")].filter((e) => !e.closest("[hidden]")).map((e) => e.dataset.s);
+  const rt = route(), pct = X.length ? n / X.length : 0, T = 23, wn = wins(), cnt = c ? { sum: c.summary && !S.run[c.id] ? "พร้อมอ่าน" : "", people: `${n}/${X.length}`, ask: c.missing?.length ? "ขาด " + c.missing.length : "" } : {};
   const ticks = Array.from({ length: T }, (_, i) => { const g = Math.PI * (1 - i / (T - 1)), p = (r) => (90 + r * Math.cos(g)).toFixed(1) + " " + (88 - r * Math.sin(g)).toFixed(1); return `<path d="M${p(62)}L${p(80)}" class="${X.length && i / (T - 1) <= pct && pct > 0 ? "on" : ""}"/>`; }).join("");
-  const html = (secs.length > 1 ? group("page", "ในหน้านี้", "", `<div class="toc">${secs.map((s, i) => `<button data-sec="${i}">${s}</button>`).join("")}</div>`) : "") +
+  const html = (wn.length ? group("page", c ? "โจทย์นี้" : "ภาพรวม", "", wn.map(([k, name, ic]) => `<button class="wn" data-w="${k}" ${win() === k ? 'aria-current="page"' : ""}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICO[ic]}"/></svg><span>${name}</span>${cnt[k] ? `<small>${cnt[k]}</small>` : ""}</button>`).join("")) : "") +
     group("res", "ผลเช็ค", c ? "โจทย์นี้" : "โจทย์ที่เปิดอยู่", `<div class="ga"><svg viewBox="0 0 180 94" aria-hidden="true">${ticks}</svg><b>${n}/${X.length}</b><small>${!X.length ? "ยังไม่มีงานเช็ค" : n === X.length && scope.every((x) => reps(x).length && !S.run[x.id]) ? "ส่งผลครบแล้ว" : "คนที่ส่งผลแล้ว"}</small></div>${n ? `<div class="sb" aria-hidden="true">${V.filter((x) => x[1]).map(([v, k]) => `<i class="${v}" style="flex:${k}"></i>`).join("")}</div>` : ""}<div class="ls">${V.map(([v, k]) => `<button data-v="${v}" ${k ? "" : "disabled"}>${badge(v)}<b>${k}</b></button>`).join("")}</div>`) +
-    (l.length ? group("cs", "โจทย์ล่าสุด", l.filter(open).length + " เปิดอยู่", l.slice(0, 4).map((x) => `<a class="sc" href="#case-${esc(x.id)}" ${c?.id === x.id ? 'aria-current="page"' : ""}><span>${esc(cut(x.title, 44))}</span><small>${S.run[x.id] ? "กำลังทำงาน" : stText(x) || "เสร็จแล้ว"}<em>${done(x)}/${reps(x).length}</em></small>${bar(done(x), reps(x).length)}</a>`).join("")) : "") +
+    (l.some((x) => x !== c) ? group("cs", c ? "โจทย์อื่น" : "โจทย์ล่าสุด", l.filter(open).length + " เปิดอยู่", l.filter((x) => x !== c).slice(0, 4).map((x) => `<a class="sc" href="#case-${esc(x.id)}" ${c?.id === x.id ? 'aria-current="page"' : ""}><span>${esc(cut(x.title, 44))}</span><small>${S.run[x.id] ? "กำลังทำงาน" : stText(x) || "เสร็จแล้ว"}<em>${done(x)}/${reps(x).length}</em></small>${bar(done(x), reps(x).length)}</a>`).join("")) : "") +
     (S.brands.length ? group("br", "แบรนด์", S.brands.length + " แบรนด์", S.brands.map((b) => `<button class="sr" data-bpick="${esc(b.id)}" aria-pressed="${S.brand === b.id}"><span>${esc(b.name)}</span><b>${S.cases.filter((x) => x.brand === b.id && open(x)).length}</b></button>`).join("")) : "") +
-    group("tm", "ทีมงาน", TEAMS.length + " ตำแหน่ง", ["ceo", ...LINES.flatMap((l) => [l.head, ...l.team])].map(team).map((t) => { const x = c && reps(c).find((y) => y.t.id === t.id), k = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict).length, w = working(t.id), v = x?.r?.status === "done" && VER[x.r.verdict] ? x.r.verdict : ""; return `<button class="sr ${headOf(t.id) ? "kid" : "ld"} ${w ? "busy on" : ""} ${c && !x && t.id !== "ceo" ? "dim" : ""}" data-go="team-${t.id}" ${rt === "team-" + t.id ? 'aria-current="page"' : ""}>${face(t)}<span>${t.name.replace(/ \(.*/, "")}${w ? "<small>กำลังทำงาน</small>" : ""}</span>${v ? `<i class="vi ${v}" title="${VER[v][0]}">${VER[v][1]}<span class="vh">${VER[v][0]}</span></i>` : c ? "" : `<b title="เรื่องที่เช็คแล้ว">${k || ""}</b>`}</button>`; }).join(""));
-  const e = $("side-in"); if (e.dataset.h === html) return spy();
+    (c ? "" : group("tm", "ทีมงาน", TEAMS.length + " ตำแหน่ง", ["ceo", ...LINES.flatMap((l) => [l.head, ...l.team])].map(team).map((t) => { const x = c && reps(c).find((y) => y.t.id === t.id), k = S.reports.filter((r) => inBrand(r) && r.team === t.id && r.verdict).length, w = working(t.id), v = x?.r?.status === "done" && VER[x.r.verdict] ? x.r.verdict : ""; return `<button class="sr ${headOf(t.id) ? "kid" : "ld"} ${w ? "busy on" : ""} ${c && !x && t.id !== "ceo" ? "dim" : ""}" data-go="team-${t.id}" ${rt === "team-" + t.id ? 'aria-current="page"' : ""}>${face(t)}<span>${t.name.replace(/ \(.*/, "")}${w ? "<small>กำลังทำงาน</small>" : ""}</span>${v ? `<i class="vi ${v}" title="${VER[v][0]}">${VER[v][1]}<span class="vh">${VER[v][0]}</span></i>` : c ? "" : `<b title="เรื่องที่เช็คแล้ว">${k || ""}</b>`}</button>`; }).join("")));
+  const e = $("side-in"); if (e.dataset.h === html) return;
   const y = $("side").scrollTop, f = document.activeElement, i = e.contains(f) ? [...e.querySelectorAll("button,a,summary")].indexOf(f) : -1;
   e.innerHTML = html; e.dataset.h = html; $("side").scrollTop = y; if (i >= 0) e.querySelectorAll("button,a,summary")[i]?.focus({ preventScroll: true });
-  spy();
-}
-let lock = 0;
-const secEls = () => [...document.querySelectorAll("main [data-s]")].filter((e) => !e.closest("[hidden]"));
-function spy(force) {
-  if (force === undefined && now() < lock) return;
-  const l = secEls(); let at = 0, top = -1e9;
-  if (force !== undefined) at = force; else if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0) at = l.length - 1; else l.forEach((e, i) => { if (!e.offsetHeight) return; const y = Math.round(e.getBoundingClientRect().top); if (y < 160 && y > top + 4) { at = i; top = y; } });
-  document.querySelectorAll("#side [data-sec]").forEach((b, i) => (i === at ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
 }
 const menu = (on) => { document.body.classList.toggle("menu", on); $("mn").setAttribute("aria-expanded", on); if (on) $("side").focus(); };
-let sp = 0;
-addEventListener("scroll", () => { if (!sp) sp = requestAnimationFrame(() => { sp = 0; spy(); }); }, { passive: true });
 addEventListener("hashchange", () => menu(false));
 document.getElementById("shade").onclick = () => menu(false);
 addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("menu")) { menu(false); $("mn").focus(); } });
@@ -650,9 +656,10 @@ function draw(end) {
   const n = S.cases.filter((c) => inBrand(c) && open(c)).length;
   $("cnt").hidden = !n; $("cnt").textContent = n;
   document.querySelectorAll("nav a").forEach((a) => a.hash.slice(1) === (cid ? "cases" : t || isHome ? "home" : r) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
-  $("cmd").hidden = !isHome;
+  const full = r + "/" + win(), w0 = win();
+  $("cmd").hidden = !isHome || !!w0;
   $("where").textContent = S.brand ? "กำลังดู " + bname(S.brand) : "ดูทุกแบรนด์";
-  const v = $("view"), a = document.activeElement, same = last === r;
+  const v = $("view"), a = document.activeElement, same = last === full;
   // อย่าวาดทับระหว่างที่กำลังพิมพ์
   if (same && !end && a && v.contains(a) && /TEXTAREA|SELECT|INPUT/.test(a.tagName) && a.value) { dirty = true; return side(); }
   dirty = false;
@@ -663,12 +670,13 @@ function draw(end) {
   v.querySelectorAll(".scroll,.th").forEach((x, i) => { x.scrollLeft = sc[i] || 0; });
   const th = v.querySelector(".th"), pr = th?.querySelector("[aria-pressed=true]"); if (pr) th.scrollLeft = pr.offsetLeft - th.offsetLeft - th.clientWidth / 2 + pr.clientWidth / 2;
   if (od) v.querySelector("details")?.setAttribute("open", "");
-  if (cid) drawAtt("case");
+  const tb = v.querySelector(".tabs"), tp = tb?.querySelector("[aria-pressed=true]"); if (tp) tb.scrollLeft = tp.offsetLeft - tb.offsetLeft - 20;
+  if ($("al-case")) drawAtt("case");
   if ($("flow")) paintFlow();
   if (fc) (arrow ? v.querySelector(`.ar[aria-label="${arrow}"]`) : v.querySelector(fc))?.focus({ preventScroll: true });
-  if (!same) cid && S.run[cid] ? $("flow").scrollIntoView() : scrollTo(0, 0);
+  if (!same) cid && S.run[cid] && $("flow") ? $("flow").scrollIntoView() : scrollTo(0, 0);
   if (t && (end || !same) && (S.chats[ck(t)] || []).length) $("log").lastElementChild?.scrollIntoView({ block: "nearest" });
-  last = r;
+  last = full;
   side();
 }
 
@@ -684,7 +692,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("button"); if (!b) return;
   const d = b.dataset, id = b.closest("[data-id]")?.dataset.id, t = team(route().slice(5));
   if (b.id === "mn" || b.id === "side-x") return menu(b.id === "mn" && !document.body.classList.contains("menu"));
-  if (d.sec) { if (S.play && route() !== "home") { S.play = null; draw(true); } menu(false); lock = now() + 900; spy(+d.sec); return secEls()[+d.sec]?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start" }); }
+  if (d.w !== undefined || d.m) { if (d.m) S.mode = d.m; menu(false); if (d.w === undefined) return draw(true); S.play = null; return toWin(d.w); }
   if (d.v !== undefined) { S.v = d.v; if (d.v) S.filter = "all"; menu(false); if (route() === "cases") return draw(true); return void (location.hash = "cases"); }
   if (d.bpick) { const s = $("brand"); s.value = S.brand === d.bpick ? "" : d.bpick; return s.dispatchEvent(new Event("change", { bubbles: true })); }
   if (d.go) return void (location.hash = d.go);
@@ -697,7 +705,7 @@ document.addEventListener("click", async (ev) => {
   if (d.add) return addRole(curCase(), d.add);
   if (d.feat) { S.feat = d.feat; const f = feat(); S.play = canPlay(f) ? { id: f.id, t0: now() } : null; return draw(true); }
   const c = flowCase();
-  if (d.card) { S.sel[c.id] = d.card; S.play = null; S.anim = true; if (!curCase()) { location.hash = "case-" + c.id; return setTimeout(() => document.querySelector(".stage")?.scrollIntoView(), 80); } draw(true); return document.querySelector(".stage")?.scrollIntoView({ behavior: "smooth" }); }
+  if (d.card) { S.sel[c.id] = d.card; S.play = null; S.anim = true; return void (location.hash = "case-" + c.id + "/people"); }
   switch (d.a) {
     case "play": S.play = { id: c.id, t0: now() }; draw(true); return curCase() && $("flow").scrollIntoView();
     case "noplay": S.play = null; return draw(true);
@@ -744,7 +752,7 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("paste", (e) => { const l = [...(e.clipboardData?.files || [])], w = { order: "home", more: "case" }[e.target.id]; if (l.length && w) { e.preventDefault(); addFiles(w, l); } });
 document.addEventListener("focusout", () => setTimeout(() => dirty && draw(), 200));
-addEventListener("hashchange", () => { S.play = null; S.att.case = []; draw(); });
+addEventListener("hashchange", (e) => { S.play = null; if (new URL(e.oldURL).hash.split("/")[0] !== new URL(e.newURL).hash.split("/")[0]) S.att.case = []; draw(); });
 
 // ---------- เริ่มระบบ ----------
 $("ex").innerHTML = ["ยอดขายเดือนนี้ตก 30% ทั้งที่ค่าแอดเท่าเดิม", "แบรนด์อยากลด 50% วันเลขเบิ้ล ทำได้ไหม", "คลิปวิวหลักล้านแต่ไม่มีคนซื้อ"].map((x) => `<button type="button" data-ex="${x}">${x}</button>`).join("");
@@ -767,7 +775,7 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
   const slow = setTimeout(() => note("โหลดข้อมูลช้ากว่าปกติ กำลังลองต่อให้ครับ", true), 10000), seen = new Set();
   const sub = (c, q, set) => q.onSnapshot((s) => {
     set(s.docs.map((x) => ({ id: x.id, ...x.data() })));
-    if (!s.metadata.fromCache) { seen.add(c); if (seen.size === 5 && !loaded) { loaded = true; clearTimeout(slow); note(""); drawBrand(); if (route() === "home" && canPlay(feat()) && !matchMedia("(prefers-reduced-motion:reduce)").matches) S.play = { id: feat().id, t0: now() }; } }
+    if (!s.metadata.fromCache) { seen.add(c); if (seen.size === 5 && !loaded) { loaded = true; clearTimeout(slow); note(""); drawBrand(); if (route() === "home" && !win() && canPlay(feat()) && !matchMedia("(prefers-reduced-motion:reduce)").matches) S.play = { id: feat().id, t0: now() }; } }
     draw();
   }, () => { clearTimeout(slow); failed = true; note("เชื่อมต่อข้อมูลไม่ได้ ลองเปิดหน้านี้ใหม่ครับ", true); });
   sub("brands", db.collection("brands").orderBy("at", "asc"), (l) => { S.brands = l; drawBrand(); });

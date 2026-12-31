@@ -139,6 +139,7 @@ window.needKey = () => { if (getKey()) return false; panel("ใส่คีย�
 async function saveKey(e) {
   e.preventDefault();
   const k = $("set-key").value.trim(); if (!k) return say("วางคีย์ในช่องก่อนครับ", true);
+  if (!/^sk-ant-\S{20,}$/.test(k)) { $("set-key").value = ""; return say("นี่ไม่ใช่คีย์ Claude API คีย์จะขึ้นต้นด้วย sk-ant- ห้ามใส่รหัสผ่านในช่องนี้ครับ (ยังไม่ได้ส่งไปไหน)", true); }
   $("set-save").disabled = true; say("กำลังตรวจคีย์");
   try {
     const r = await fetch(API + "models/" + MODEL, { headers: headers(k) });
